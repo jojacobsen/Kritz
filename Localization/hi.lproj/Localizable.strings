@@ -72,7 +72,8 @@
 "Clear" = "साफ़ करें";
 
 "Run Kritz in the menu bar" = "Kritz को मेनू बार में चलाएँ";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dock आइकॉन छिप जाता है। कॉपी करने या सहेजने के बाद उसी कैप्चर पर लौटने के लिए “संपादक दिखाएँ” चुनें।";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz मेनू बार में बना रहता है। Dock आइकॉन केवल संपादक दिखाई देने पर दिखता है।";
+"Request Screen Recording…" = "स्क्रीन रिकॉर्डिंग की अनुमति माँगें…";
 "Show Editor shortcut:" = "संपादक दिखाने का शॉर्टकट:";
 "Show Editor" = "संपादक दिखाएँ";
 "New Capture" = "नया कैप्चर";

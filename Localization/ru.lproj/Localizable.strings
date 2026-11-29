@@ -72,7 +72,8 @@
 "Clear" = "Очистить";
 
 "Run Kritz in the menu bar" = "Показывать Kritz в строке меню";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Значок в Dock будет скрыт. После копирования или сохранения выберите «Показать редактор», чтобы вернуться к тому же снимку.";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz остаётся в строке меню. Значок в Dock появляется, только когда виден редактор.";
+"Request Screen Recording…" = "Запросить доступ к записи экрана…";
 "Show Editor shortcut:" = "Сочетание для редактора:";
 "Show Editor" = "Показать редактор";
 "New Capture" = "Новый снимок";

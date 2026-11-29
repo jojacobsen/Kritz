@@ -80,7 +80,8 @@
 "Clear" = "Löschen";
 
 "Run Kritz in the menu bar" = "Kritz in der Menüleiste ausführen";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Das Dock-Symbol wird ausgeblendet. Nach dem Kopieren oder Sichern führt „Editor einblenden“ zurück zur selben Aufnahme.";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz bleibt in der Menüleiste. Das Dock-Symbol erscheint nur, solange der Editor sichtbar ist.";
+"Request Screen Recording…" = "Zugriff auf Bildschirmaufnahme anfragen…";
 "Show Editor shortcut:" = "Kurzbefehl für den Editor:";
 "Show Editor" = "Editor einblenden";
 "New Capture" = "Neue Aufnahme";

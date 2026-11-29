@@ -72,7 +72,8 @@
 "Clear" = "Borrar";
 
 "Run Kritz in the menu bar" = "Ejecutar Kritz en la barra de menús";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Se oculta el icono del Dock. Después de copiar o guardar, usa «Mostrar editor» para volver a la misma captura.";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz permanece en la barra de menús. El icono del Dock solo aparece mientras el editor está visible.";
+"Request Screen Recording…" = "Solicitar permiso para grabar la pantalla…";
 "Show Editor shortcut:" = "Atajo para mostrar el editor:";
 "Show Editor" = "Mostrar editor";
 "New Capture" = "Nueva captura";

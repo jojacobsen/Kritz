@@ -72,7 +72,8 @@
 "Clear" = "Wissen";
 
 "Run Kritz in the menu bar" = "Gebruik Kritz in de menubalk";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Het Dock-symbool wordt verborgen. Ga na het kopiëren of bewaren met ‘Toon editor’ terug naar dezelfde opname.";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz blijft in de menubalk. Het Dock-symbool verschijnt alleen wanneer de editor zichtbaar is.";
+"Request Screen Recording…" = "Toegang tot schermopname vragen…";
 "Show Editor shortcut:" = "Sneltoets voor de editor:";
 "Show Editor" = "Toon editor";
 "New Capture" = "Nieuwe opname";

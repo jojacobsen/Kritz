@@ -41,16 +41,23 @@ final class MenuBarModeTests: XCTestCase {
         defer { board.releaseGlobally() }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: url) }
+        let suite = "KritzTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.menuBarModeEnabled = true
+        let app = NSApplication.shared
+        let oldPolicy = app.activationPolicy()
+        XCTAssertTrue(app.setActivationPolicy(.accessory))
+        defer { app.setActivationPolicy(oldPolicy) }
+        let delegate = AppDelegate(defaults: defaults, preflightScreenAccess: { true })
         var finishPanel: ((URL?) -> Void)?
-        let editor = EditorWindowController(image: image(), writeImage: board.replaceImage,
-                                            chooseSaveURL: { _, reply in finishPanel = reply })
-        editor.menuBarModeEnabled = true
+        delegate.present(image: image()) {
+            EditorWindowController(image: $0, writeImage: board.replaceImage, chooseSaveURL: { _, reply in finishPanel = reply })
+        }
+        let window = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is EditorWindowController })
+        let editor = try XCTUnwrap(window.windowController as? EditorWindowController)
         defer { editor.close() }
-        let oldPolicy = NSApp.activationPolicy()
-        XCTAssertTrue(NSApp.setActivationPolicy(.accessory))
-        defer { NSApp.setActivationPolicy(oldPolicy) }
-        let window = try XCTUnwrap(editor.window)
-        editor.showWindow(nil)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         let canvas = try XCTUnwrap(window.firstResponder as? CanvasView)
         try annotate(canvas, in: window)
 
@@ -65,10 +72,12 @@ final class MenuBarModeTests: XCTestCase {
         try press("C", kVK_ANSI_C, modifiers: [.shift, .command])
         try assertHasRedStroke(XCTUnwrap(NSImage(pasteboard: board)?.tiffRepresentation))
         XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .accessory)
         XCTAssertTrue(editor.hasUnsavedChanges)
 
-        editor.showWindow(nil)
+        delegate.showEditor(nil)
         XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         editor.undo(nil)
         XCTAssertTrue(canvas.annotations.isEmpty)
         editor.redo(nil)
@@ -77,6 +86,7 @@ final class MenuBarModeTests: XCTestCase {
         try press("s", kVK_ANSI_S, modifiers: .command)
         try XCTUnwrap(finishPanel)(nil) // Cancel
         XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         XCTAssertTrue(editor.hasUnsavedChanges)
         finishPanel = nil
         editor.saveDocument(nil)
@@ -84,10 +94,12 @@ final class MenuBarModeTests: XCTestCase {
         try XCTUnwrap(finishPanel)(url)
         try assertHasRedStroke(Data(contentsOf: url))
         XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .accessory)
         XCTAssertFalse(editor.hasUnsavedChanges)
 
-        editor.showWindow(nil)
+        delegate.showEditor(nil)
         XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         XCTAssertEqual(canvas.annotations.count, 1)
         editor.undo(nil)
         XCTAssertTrue(canvas.annotations.isEmpty)
@@ -152,7 +164,7 @@ final class MenuBarModeTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         for action in ShortcutAction.allCases { action.store(nil, in: defaults) } // don't claim the user's keys
-        let delegate = AppDelegate(defaults: defaults)
+        let delegate = AppDelegate(defaults: defaults, preflightScreenAccess: { true })
         delegate.showPreferences(nil)
         let settings = try XCTUnwrap(app.windows.first { $0.windowController is PreferencesWindowController })
         defer { settings.close() }
@@ -170,7 +182,8 @@ final class MenuBarModeTests: XCTestCase {
         XCTAssertEqual(app.activationPolicy(), .accessory)
         XCTAssertTrue(restoreRecorder.isEnabled)
         XCTAssertNotNil(delegate.statusItem?.button?.image)
-        let menu = try XCTUnwrap(delegate.statusItem?.menu)
+        let statusItem = try XCTUnwrap(delegate.statusItem)
+        let menu = try XCTUnwrap(statusItem.menu)
         func item(_ selector: Selector) throws -> NSMenuItem {
             try XCTUnwrap(menu.items.first { $0.action == selector })
         }
@@ -180,22 +193,47 @@ final class MenuBarModeTests: XCTestCase {
         XCTAssertTrue(try item(#selector(AppDelegate.newScreenshot(_:))).target === delegate)
         XCTAssertTrue(try item(#selector(NSApplication.terminate(_:))).target === app)
 
-        delegate.present(image: image())
+        delegate.performCapture { finish in
+            XCTAssertEqual(app.activationPolicy(), .accessory)
+            XCTAssertFalse(settings.isVisible)
+            finish(.image(image()))
+        }
+        XCTAssertTrue(delegate.statusItem === statusItem)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         let window = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is EditorWindowController })
         defer { window.close() }
         let canvas = try XCTUnwrap(window.firstResponder as? CanvasView)
         try annotate(canvas, in: window)
+        delegate.performCapture { finish in
+            XCTAssertFalse(window.isVisible)
+            XCTAssertEqual(app.activationPolicy(), .accessory)
+            finish(.cancelled)
+        }
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .regular)
+        window.performMiniaturize(nil)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .accessory)
+        delegate.showEditor(nil)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         window.performClose(nil)
         XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .accessory)
+        XCTAssertTrue(delegate.statusItem === statusItem)
         menu.update()
         XCTAssertTrue(show.isEnabled)
         menu.performActionForItem(at: menu.index(of: show))
         XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .regular)
         XCTAssertEqual(canvas.annotations.count, 1)
 
+        delegate.applicationWillHide(Notification(name: NSApplication.willHideNotification))
+        delegate.applicationDidHide(Notification(name: NSApplication.didHideNotification))
         settings.orderOut(nil)
         menu.performActionForItem(at: menu.index(of: try item(#selector(AppDelegate.showPreferences(_:)))))
         XCTAssertTrue(settings.isVisible)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(app.activationPolicy(), .accessory)
         toggle.performClick(nil)
         XCTAssertFalse(defaults.menuBarModeEnabled)
         XCTAssertEqual(app.activationPolicy(), .regular)

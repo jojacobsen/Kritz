@@ -72,7 +72,8 @@
 "Clear" = "Temizle";
 
 "Run Kritz in the menu bar" = "Kritz’i menü çubuğunda çalıştır";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dock simgesi gizlenir. Kopyaladıktan veya kaydettikten sonra aynı görüntüye dönmek için “Düzenleyiciyi Göster”i seçin.";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz menü çubuğunda kalır. Dock simgesi yalnızca düzenleyici görünürken gösterilir.";
+"Request Screen Recording…" = "Ekran kaydı izni iste…";
 "Show Editor shortcut:" = "Düzenleyiciyi gösterme kestirmesi:";
 "Show Editor" = "Düzenleyiciyi Göster";
 "New Capture" = "Yeni Ekran Görüntüsü";

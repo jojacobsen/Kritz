@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     var onClose: ((EditorWindowController) -> Void)?
+    var onVisibilityChange: ((Bool) -> Void)?
     var menuBarModeEnabled = false
 
     private let canvas: CanvasView
@@ -57,15 +58,21 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     override func showWindow(_ sender: Any?) {
         if NSApp.isHidden { NSApp.unhide(sender) }
+        onVisibilityChange?(true)
         if window?.isMiniaturized == true { window?.deminiaturize(sender) }
         super.showWindow(sender)
         window?.makeKeyAndOrderFront(sender)
     }
 
+    func hideWindow() {
+        window?.orderOut(nil)
+        onVisibilityChange?(false)
+    }
+
     @discardableResult
     fileprivate func hideInMenuBarMode() -> Bool {
-        guard menuBarModeEnabled, let window else { return false }
-        window.orderOut(nil)
+        guard menuBarModeEnabled, window != nil else { return false }
+        hideWindow()
         if NSApp.isActive && !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeKey }) {
             NSApp.hide(nil) // give focus back so the copied image can be pasted immediately
         }
@@ -790,6 +797,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        onVisibilityChange?(false)
         onClose?(self)
     }
 }
@@ -809,8 +817,8 @@ private final class EditorWindow: NSWindow {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if super.performKeyEquivalent(with: event) { return true }
-        // An accessory app doesn't own the system menu bar. Resolve editor commands
-        // against this window, leaving text Copy to its field editor when appropriate.
+        // The system menu may not have switched back yet after promotion from the
+        // menu bar. Route output commands to the restored editor during that transition.
         guard let editor = windowController as? EditorWindowController, editor.menuBarModeEnabled,
               attachedSheet == nil else { return false }
         let flags = event.modifierFlags.intersection([.command, .shift, .control, .option, .function])

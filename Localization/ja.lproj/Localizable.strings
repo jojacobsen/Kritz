@@ -72,7 +72,8 @@
 "Clear" = "消去";
 
 "Run Kritz in the menu bar" = "Kritzをメニューバーで使用";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dockのアイコンは非表示になります。コピーや保存の後は「エディタを表示」で同じスクリーンショットに戻れます。";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritzはメニューバーに常駐します。Dockのアイコンはエディタの表示中だけ現れます。";
+"Request Screen Recording…" = "画面収録の許可をリクエスト…";
 "Show Editor shortcut:" = "エディタ表示のショートカット：";
 "Show Editor" = "エディタを表示";
 "New Capture" = "新規スクリーンショット";

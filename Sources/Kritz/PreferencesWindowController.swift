@@ -6,11 +6,24 @@ extension UserDefaults {
         get { bool(forKey: "MenuBarModeEnabled") }
         set { set(newValue, forKey: "MenuBarModeEnabled") }
     }
+
+    var hasRequestedScreenRecording: Bool {
+        get { bool(forKey: "HasRequestedScreenRecording") }
+        set { set(newValue, forKey: "HasRequestedScreenRecording") }
+    }
+}
+
+enum ScreenRecordingAccess {
+    case notRequested, needsSystemSettings, granted
 }
 
 final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     var onModeChange: ((Bool) -> Void)?
     var onUpdateHotKeys: ((_ suspended: Bool) -> Void)?
+    var onRequestScreenAccess: (() -> Void)?
+    var screenAccess: ScreenRecordingAccess = .granted {
+        didSet { if screenAccess != oldValue { updatePermissionControls() } }
+    }
     var unavailableShortcuts: Set<ShortcutAction> = [] { didSet { updateControls() } }
 
     private let defaults: UserDefaults
@@ -19,6 +32,9 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
     private var clearButtons: [ShortcutAction: NSButton] = [:]
     private var recording: ShortcutAction?
     private var monitor: Any?
+    private let permissionSection = NSStackView()
+    private let permissionMessage = NSTextField(wrappingLabelWithString: "")
+    private let permissionButton = NSButton()
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -48,18 +64,31 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
         grid.column(at: 1).xPlacement = .fill
 
         let hint = NSTextField(wrappingLabelWithString:
-            L("The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture."))
+            L("Kritz stays in the menu bar. The Dock icon appears only while the editor is visible."))
         hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
         let width = max(440, grid.fittingSize.width, modeButton.fittingSize.width)
         hint.preferredMaxLayoutWidth = width
         hint.widthAnchor.constraint(equalToConstant: width).isActive = true
 
-        let stack = NSStackView(views: [modeButton, hint, grid])
+        permissionMessage.preferredMaxLayoutWidth = width
+        permissionMessage.widthAnchor.constraint(equalToConstant: width).isActive = true
+        permissionSection.orientation = .vertical
+        permissionSection.alignment = .leading
+        permissionSection.spacing = 6
+        permissionSection.addArrangedSubview(permissionMessage)
+        permissionSection.addArrangedSubview(permissionButton)
+        permissionSection.isHidden = true
+        permissionButton.bezelStyle = .rounded
+        permissionButton.target = self
+        permissionButton.action = #selector(screenRecordingAction(_:))
+
+        let stack = NSStackView(views: [modeButton, hint, grid, permissionSection])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 6
         stack.setCustomSpacing(20, after: hint)
+        stack.setCustomSpacing(20, after: grid)
         stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
         window.contentView = stack
         window.setContentSize(stack.fittingSize)
@@ -69,6 +98,36 @@ final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func updatePermissionControls() {
+        switch screenAccess {
+        case .notRequested:
+            permissionMessage.stringValue = L("Kritz needs Screen Recording permission")
+            permissionButton.title = L("Request Screen Recording…")
+        case .needsSystemSettings:
+            permissionMessage.stringValue = L("To capture your screen, enable Kritz under System Settings → Privacy & Security → Screen Recording, then try again.")
+            permissionButton.title = L("Open System Settings")
+        case .granted:
+            break
+        }
+        permissionSection.isHidden = screenAccess == .granted
+        if let window, let content = window.contentView { window.setContentSize(content.fittingSize) }
+    }
+
+    @objc private func screenRecordingAction(_ sender: NSButton) {
+        switch screenAccess {
+        case .notRequested:
+            onRequestScreenAccess?()
+        case .needsSystemSettings:
+            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+            if !NSWorkspace.shared.open(url) {
+                NSLog("Kritz: could not open Screen Recording settings at %@", url.absoluteString)
+                NSSound.beep() // the panel also shows the manual path
+            }
+        case .granted:
+            break
+        }
+    }
 
     private func updateControls() {
         modeButton.state = defaults.menuBarModeEnabled ? .on : .off

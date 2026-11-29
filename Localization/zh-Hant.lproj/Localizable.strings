@@ -72,7 +72,8 @@
 "Clear" = "清除";
 
 "Run Kritz in the menu bar" = "在選單列中執行 Kritz";
-"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dock 圖像會隱藏。拷貝或儲存後，選擇「顯示編輯器」即可返回同一張截圖。";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz 會一直顯示在選單列中。只有在編輯器可見時，Dock 才會顯示其圖像。";
+"Request Screen Recording…" = "要求螢幕錄製權限…";
 "Show Editor shortcut:" = "顯示編輯器快速鍵：";
 "Show Editor" = "顯示編輯器";
 "New Capture" = "新增截圖";

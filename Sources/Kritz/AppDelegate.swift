@@ -20,20 +20,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var preferencesWC: PreferencesWindowController?
     private var isCapturing = false
     private let defaults: UserDefaults
+    private let preflightScreenAccess: () -> Bool
+    private let requestScreenAccess: () -> Bool
+    private var isRequestingScreenAccess = false
 
     static let timerPresets = [3, 5, 10]
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, preflightScreenAccess: @escaping () -> Bool = CGPreflightScreenCaptureAccess,
+         requestScreenAccess: @escaping () -> Bool = CGRequestScreenCaptureAccess) {
         self.defaults = defaults
+        self.preflightScreenAccess = preflightScreenAccess
+        self.requestScreenAccess = requestScreenAccess
         super.init()
     }
 
-    /// Sparkle needs a real .app bundle; the bare SwiftPM binary has no Info.plist feed keys.
-    private var isBundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenu()
-        if isBundled {
+        if let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String, !feed.isEmpty {
             // Sparkle: starts the updater, which checks for updates on its schedule
             // (SUEnableAutomaticChecks / SUScheduledCheckInterval in Info.plist).
             updaterController = SPUStandardUpdaterController(
@@ -62,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func setMenuBarMode(_ enabled: Bool) {
-        guard NSApp.setActivationPolicy(enabled ? .accessory : .regular) else {
+        guard setDockIcon(visible: !enabled || editorIsVisible) else {
             let alert = NSAlert()
             alert.messageText = L("Could not change menu-bar mode.")
             if let window = preferencesWC?.window { alert.beginSheetModal(for: window) }
@@ -73,6 +76,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         updateStatusItem()
         registerGlobalHotKeys()
         showPreferences(nil) // changing activation policy can order the Settings window out
+    }
+
+    private var editorIsVisible: Bool {
+        guard let window = editor?.window else { return false }
+        return !NSApp.isHidden && window.isVisible && !window.isMiniaturized
+    }
+
+    @discardableResult
+    private func setDockIcon(visible: Bool) -> Bool {
+        let policy: NSApplication.ActivationPolicy = visible ? .regular : .accessory
+        if NSApp.activationPolicy() == policy || NSApp.setActivationPolicy(policy) { return true }
+        NSLog("Kritz: could not %@ the Dock icon", visible ? "show" : "hide")
+        return false
+    }
+
+    private func editorVisibilityChanged(_ visible: Bool) {
+        if defaults.menuBarModeEnabled { setDockIcon(visible: visible) }
+    }
+
+    func applicationWillHide(_ notification: Notification) {
+        // After ⌘H, opening Settings from the menu bar must not unhide the editor too.
+        if defaults.menuBarModeEnabled { editor?.window?.orderOut(nil) }
+    }
+
+    func applicationDidHide(_ notification: Notification) {
+        editorVisibilityChanged(false)
+    }
+
+    func applicationDidUnhide(_ notification: Notification) {
+        editorVisibilityChanged(editorIsVisible)
     }
 
     private func updateStatusItem() {
@@ -101,28 +134,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showEditor(_ sender: Any?) {
         guard !isCapturing, let editor else { return }
-        NSApp.activate(ignoringOtherApps: true)
         editor.showWindow(sender)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func showPreferences(_ sender: Any?) {
+        guard !isRequestingScreenAccess else { return }
+        showPreferences(screenAccess: screenRecordingAccess)
+    }
+
+    private func showPreferences(screenAccess: ScreenRecordingAccess) {
         if preferencesWC == nil {
             let wc = PreferencesWindowController(defaults: defaults)
             wc.unavailableShortcuts = unavailableShortcuts
             wc.onUpdateHotKeys = { [weak self] in self?.registerGlobalHotKeys(suspended: $0) }
             wc.onModeChange = { [weak self] in self?.setMenuBarMode($0) }
+            wc.onRequestScreenAccess = { [weak self] in self?.requestScreenRecordingFromSettings() }
             preferencesWC = wc
         }
+        preferencesWC?.screenAccess = screenAccess
         if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate(ignoringOtherApps: true)
         preferencesWC?.showWindow(nil)
         preferencesWC?.window?.makeKeyAndOrderFront(nil)
     }
 
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // Returning from System Settings may make a grant effective. Don't request
+        // permission, reopen a dismissed window, or start a capture on focus changes.
+        if !isRequestingScreenAccess, let preferencesWC, preferencesWC.window?.isVisible == true {
+            preferencesWC.screenAccess = screenRecordingAccess
+        }
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(checkForUpdates(_:)): return updaterController != nil
         case #selector(showEditor(_:)): return editor != nil && !isCapturing
-        case #selector(newScreenshot(_:)), #selector(newScreenshotTimed(_:)), #selector(repeatLastCapture(_:)),
+        case #selector(repeatLastCapture(_:)): return canStartCapture && capture.canRepeat
+        case #selector(newScreenshot(_:)), #selector(newScreenshotTimed(_:)),
              #selector(openImage(_:)): return canStartCapture
         default: return true
         }
@@ -147,13 +197,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Kritz keeps running with no window after the editor is closed (or a capture is
     /// cancelled). Re-opening it — Dock icon, Spotlight, or `open` — must then do
-    /// something visible: bring back the editor window if one exists, otherwise start a
-    /// fresh capture like a launch does. Without this, re-opening only moves focus to
-    /// Kritz (the menu bar changes) while nothing appears on screen.
+    /// something visible: restore the editor, or use the mode's idle entry point.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if flag { return true } // a window (or the capture overlay) is already on screen
+        if flag || isCapturing || isRequestingScreenAccess { return true }
         if editor != nil {
             showEditor(nil)
+        } else if defaults.menuBarModeEnabled {
+            showPreferences(nil)
         } else {
             startCapture(after: 0)
         }
@@ -172,27 +222,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func startCapture(after delay: TimeInterval) {
-        withWindowsHidden { done in capture.capture(delay: delay, completion: done) }
+        performCapture { done in capture.capture(delay: delay, completion: done) }
     }
 
     @objc func repeatLastCapture(_ sender: Any?) {
-        withWindowsHidden { [weak self] done in self?.capture.repeatLast(completion: done) }
+        guard capture.canRepeat else { return }
+        performCapture { [weak self] done in self?.capture.repeatLast(completion: done) }
     }
 
     private var canStartCapture: Bool {
-        !isCapturing && editor?.window?.attachedSheet == nil && NSApp.modalWindow == nil
+        !isCapturing && !isRequestingScreenAccess && editor?.window?.attachedSheet == nil && NSApp.modalWindow == nil
     }
 
-    /// Hides Kritz's window for the duration of a capture so it doesn't cover the shot.
-    private func withWindowsHidden(_ work: (@escaping (CaptureResult) -> Void) -> Void) {
-        guard canStartCapture, ensureScreenRecordingPermission() else { return }
+    /// Checks access without prompting, then keeps Kritz out of the shot.
+    func performCapture(_ work: (@escaping (CaptureResult) -> Void) -> Void) {
+        guard canStartCapture else { return }
+        let access = screenRecordingAccess
+        guard access == .granted else {
+            showPreferences(screenAccess: access)
+            return
+        }
         isCapturing = true
-        let wasVisible = editor?.window?.isVisible == true
-        if wasVisible || NSApp.isHidden { editor?.window?.orderOut(nil) }
+        let wasVisible = editorIsVisible
+        let settingsWindow = preferencesWC?.window
+        let settingsVisible = settingsWindow?.isVisible == true
+        if wasVisible || NSApp.isHidden { editor?.hideWindow() }
+        if settingsVisible || NSApp.isHidden { settingsWindow?.orderOut(nil) }
         if NSApp.isHidden { NSApp.unhide(nil) }
         work { [weak self] result in
             self?.isCapturing = false
-            if wasVisible { self?.editor?.window?.orderFront(nil) }
+            if settingsVisible { settingsWindow?.orderFront(nil) }
+            if wasVisible { self?.editor?.showWindow(nil) }
             self?.handleCaptured(result)
         }
     }
@@ -213,14 +273,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Shows `image` in the editor, reusing the one open window (prompting to save any
     /// unsaved work first) or creating it. Shared by screen captures and File ▸ Open.
-    func present(image: NSImage) {
+    func present(image: NSImage, makeEditor: (NSImage) -> EditorWindowController = { EditorWindowController(image: $0) }) {
         if let editor {
             // Reuse the open window; it prompts to save unsaved work before replacing.
             editor.showWindow(nil)
             editor.loadCapture(image)
         } else {
-            let editor = EditorWindowController(image: image)
+            let editor = makeEditor(image)
             editor.menuBarModeEnabled = defaults.menuBarModeEnabled
+            editor.onVisibilityChange = { [weak self] visible in self?.editorVisibilityChanged(visible) }
             editor.onClose = { [weak self] _ in self?.editor = nil }
             self.editor = editor
             editor.showWindow(nil)
@@ -265,30 +326,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // MARK: - Permission & errors
 
-    /// Returns true if Kritz may record the screen. On first denial it triggers the
-    /// system prompt and guides the user to System Settings instead of silently
-    /// producing a blank capture.
-    private func ensureScreenRecordingPermission() -> Bool {
-        if CGPreflightScreenCaptureAccess() { return true }
-        // Adds Kritz to the Screen Recording list / shows the system prompt.
-        CGRequestScreenCaptureAccess()
-        presentPermissionAlert()
-        return false
+    private var screenRecordingAccess: ScreenRecordingAccess {
+        if preflightScreenAccess() { return .granted }
+        return defaults.hasRequestedScreenRecording ? .needsSystemSettings : .notRequested
     }
 
-    private func presentPermissionAlert() {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L("Kritz needs Screen Recording permission")
-        alert.informativeText = L("To capture your screen, enable Kritz under System Settings → Privacy & Security → Screen Recording, then try again.")
-        alert.addButton(withTitle: L("Open System Settings"))
-        alert.addButton(withTitle: L("Cancel"))
-        if NSApp.isHidden { NSApp.unhide(nil) }
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
+    private func requestScreenRecordingFromSettings() {
+        guard !isRequestingScreenAccess else { return }
+        let access = screenRecordingAccess
+        guard access == .notRequested else {
+            preferencesWC?.screenAccess = access
+            return
         }
+        // The system dialog can reenter AppKit or relaunch the app. Remember the
+        // request before calling it, but never persist a grant in place of preflight.
+        defaults.hasRequestedScreenRecording = true
+        isRequestingScreenAccess = true
+        defer { isRequestingScreenAccess = false }
+        let granted = requestScreenAccess()
+        preferencesWC?.screenAccess = granted ? .granted : screenRecordingAccess
     }
 
     private func presentCaptureError(_ reason: String?) {

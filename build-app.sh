@@ -1,14 +1,16 @@
 #!/bin/bash
-# Builds Kritz.app as a proper .app bundle and ad-hoc signs it so that the
-# Screen Recording permission (needed for capture) can attach to a stable bundle.
+# Builds a local, ad-hoc signed Kritz.app. A new build can require a new
+# Screen Recording grant even when its bundle identifier and path are unchanged.
 #
 #   ./build-app.sh          build + bundle
+#   ./build-app.sh local    same output path, separate identity from an installed release
 #   ./build-app.sh run      build + bundle + launch
 #
 # For distribution (Developer ID + notarization) see README.md.
 set -euo pipefail
 
 APP_NAME="Kritz"
+DISPLAY_NAME="$APP_NAME"
 BUNDLE_ID="com.johannesjacob.kritz"
 VERSION="0.2.1"
 # Sparkle compares this monotonically-increasing integer build number to decide
@@ -18,6 +20,11 @@ MIN_MACOS="14.0"
 
 # Sparkle auto-updater feed (served via GitHub Pages from docs/appcast.xml).
 FEED_URL="https://jojacobsen.github.io/Kritz/appcast.xml"
+if [[ "${1:-}" == "local" ]]; then
+    DISPLAY_NAME="Kritz Local"
+    BUNDLE_ID="$BUNDLE_ID.local"
+    FEED_URL="" # don't replace the local build with a release via Sparkle
+fi
 # EdDSA public key; private key lives in the login Keychain (generate_keys).
 PUBLIC_ED_KEY="S2mnzu9XJCjFet7jCSsgzo1pQ4xjB4QajvZ6D+k0lbU="
 
@@ -39,8 +46,8 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>$APP_NAME</string>
-    <key>CFBundleDisplayName</key><string>$APP_NAME</string>
+    <key>CFBundleName</key><string>$DISPLAY_NAME</string>
+    <key>CFBundleDisplayName</key><string>$DISPLAY_NAME</string>
     <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
     <key>CFBundleExecutable</key><string>$APP_NAME</string>
     <key>CFBundlePackageType</key><string>APPL</string>

@@ -34,7 +34,7 @@ No cloud. No login. No subscription. Capture → mark up → copy or save. Done.
 - **Annotate**: arrow, text, rectangle, ellipse, highlighter, and a freehand-friendly toolset.
 - **Select tool**: click a placed element to **move and resize** it (arrows get start/end handles), `⌫` deletes.
 - **Copy & paste**: `⇧⌘C` copies the annotated image (`⌘C` also works on the canvas); `⌘V` pastes an image from the clipboard as a movable element.
-- **Optional menu-bar mode**: copy or save, return to your other app, then bring back the same editable capture with a global shortcut. No Dock icon needed.
+- **Optional menu-bar mode**: Kritz stays by the clock and appears in the Dock while you edit. Copy or save, return to your other app, then bring back the same editable capture with a global shortcut.
 - **Step counter badges**, **ruler / measuring tool** (px), and **spotlight** to focus attention.
 - **Color eyedropper**: pick any on-screen color as the draw color (HEX also goes to the clipboard).
 - **OCR** (Apple Vision, offline) and **QR code reading** (CoreImage) straight from the screenshot.
@@ -56,12 +56,12 @@ No cloud. No login. No subscription. Capture → mark up → copy or save. Done.
 
 1. Download `Kritz.dmg` from the [latest release](../../releases/latest).
 2. Open the DMG and drag **Kritz** into **Applications**.
-3. Launch it. On first run macOS asks for the **Screen Recording** permission, which Kritz needs to capture your screen.
-4. Open *System Settings → Privacy & Security → Screen Recording* and turn the switch next to **Kritz** on:
+3. Launch Kritz. If screen capture isn't authorized, Kritz shows its nonmodal Settings window. Choose **Request Screen Recording…** there when you're ready. Launching, reopening, or retrying a capture doesn't trigger another permission request. **Open Image…** works without Screen Recording access.
+4. If access is still off, use **Open System Settings** in Kritz and enable it under *Privacy & Security → Screen & System Audio Recording* (called *Screen Recording* on some versions of macOS):
 
    <img src="docs/screen-recording.png" width="420" alt="Enable the Screen Recording toggle for Kritz" />
 
-5. Relaunch Kritz. Without this permission the capture stays blank.
+5. If macOS asks, quit and reopen Kritz, then choose **New Capture**. Kritz checks the current permission before capturing; it doesn't take a screenshot just because you returned from System Settings.
 
 The release DMG is **signed with a Developer ID and notarized by Apple**, so it opens without any Gatekeeper warning.
 
@@ -85,9 +85,18 @@ swift build
 
 Open `Package.swift` directly in Xcode to build and debug the executable target there.
 
+To test alongside an installed release, build **Kritz Local** instead. It has separate preferences and its own Screen Recording entry:
+
+```bash
+./build-app.sh local
+open build/Kritz.app
+```
+
+Ad-hoc signing means macOS may require a new grant after the executable changes. Grant access to the exact `build/Kritz.app` you're launching (use **+** in Screen Recording settings if necessary), then reopen that same bundle without rebuilding.
+
 ### Menu-bar mode
 
-Open **Kritz → Settings…** (`⌘,`) and select **Run Kritz in the menu bar**. The camera icon replaces the Dock icon immediately. In this mode Kritz starts in the menu bar; choose **New Capture** (or **Open Image…** to annotate a file without taking a screenshot).
+Open **Kritz → Settings…** (`⌘,`) and select **Run Kritz in the menu bar**. The camera icon stays by the clock, even while you edit. Kritz starts without a Dock icon; taking a capture, opening an image, or choosing **Show Editor** adds the Dock icon while the editor is visible. Hiding the editor returns Kritz to the menu bar alone. Settings by itself doesn't add a Dock icon.
 
 **Copy Image** hides the editor after the clipboard write succeeds. **Save** (`⌘S`) hides it after the file is written; canceling the save sheet or encountering an error leaves it open. **Show Editor** brings back the same canvas, annotations, and undo history. Closing or minimizing the editor also hides it without discarding it. A clipboard copy alone doesn't count as a saved file in this mode: Kritz asks before replacing unsaved work or quitting.
 

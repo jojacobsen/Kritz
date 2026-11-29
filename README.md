@@ -33,7 +33,7 @@ No cloud. No login. No subscription. Capture → mark up → copy or save. Done.
 - **Timed capture**: draw the region first, then a visible countdown runs (time to open a menu, hover a tooltip, and so on) with a tick sound, then it fires.
 - **Annotate**: arrow, text, rectangle, ellipse, highlighter, and a freehand-friendly toolset.
 - **Select tool**: click a placed element to **move and resize** it (arrows get start/end handles), `⌫` deletes.
-- **Copy & paste**: `⇧⌘C` copies the annotated image (`⌘C` also works on the canvas); `⌘V` pastes an image from the clipboard as a movable element.
+- **Copy & paste**: `⇧⌘C` copies the annotated image as a lossless PNG (`⌘C` also works on the canvas); `⌘V` pastes an image from the clipboard as a movable element.
 - **Optional menu-bar mode**: Kritz stays by the clock and appears in the Dock while you edit. Copy or save, return to your other app, then bring back the same editable capture with a global shortcut.
 - **Step counter badges**, **ruler / measuring tool** (px), and **spotlight** to focus attention.
 - **Color eyedropper**: pick any on-screen color as the draw color (HEX also goes to the clipboard).
@@ -42,7 +42,7 @@ No cloud. No login. No subscription. Capture → mark up → copy or save. Done.
 - **Crop** with a Skitch-style frame: 8 handles, rule-of-thirds grid, live dimensions, Apply/Cancel (`⏎` / `Esc`).
 - **Draw past the edge** and the canvas grows with a white background instead of clipping.
 - **Full undo/redo** for annotations *and* crop (`⌘Z` / `⇧⌘Z`).
-- **Shutter sound** on capture, **repeat last area** (`⇧⌘R`), **PNG & JPEG export**.
+- **Shutter sound** on capture, **repeat last area** (`⇧⌘R`), **PNG & JPEG export** (Save defaults to PNG).
 - **Tidy UI**: a top bar (highlighted, centered capture + timer, undo/redo, copy/save) and a left tool palette, with the screenshot centered.
 - **15 languages**: en, de, es, fr, it, pt-BR, nl, ru, zh-Hans/Hant, ja, ko, ar, hi, tr, pl. Kritz follows your system language.
 - **Native Apple Silicon** (arm64), built in Swift/AppKit, not Electron.
@@ -99,6 +99,8 @@ Ad-hoc signing means macOS may require a new grant after the executable changes.
 Open **Kritz → Settings…** (`⌘,`) and select **Run Kritz in the menu bar**. The camera icon stays by the clock, even while you edit. Kritz starts without a Dock icon; taking a capture, opening an image, or choosing **Show Editor** adds the Dock icon while the editor is visible. Hiding the editor returns Kritz to the menu bar alone. Settings by itself doesn't add a Dock icon.
 
 **Copy Image** hides the editor after the clipboard write succeeds. **Save** (`⌘S`) hides it after the file is written; canceling the save sheet or encountering an error leaves it open. **Show Editor** brings back the same canvas, annotations, and undo history. Closing or minimizing the editor also hides it without discarding it. A clipboard copy alone doesn't count as a saved file in this mode: Kritz asks before replacing unsaved work or quitting.
+
+Kritz puts PNG image data on the clipboard, not a file. A receiving app can convert it to another format, including TIFF. Use **Save** when you need a `.png` file.
 
 Both global shortcuts can be changed or cleared in Settings. **Settings…** and **Quit Kritz** are also in the camera menu. Turn the option off to return to the normal Dock and editor behavior.
 

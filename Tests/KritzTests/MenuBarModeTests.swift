@@ -39,6 +39,7 @@ final class MenuBarModeTests: XCTestCase {
     func testCopyRestoreCancelSaveThenSaveAndRestoreSameAnnotations() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
+        XCTAssertTrue(board.setString("previous content", forType: .string))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: url) }
         let suite = "KritzTests.\(UUID())"
@@ -52,7 +53,7 @@ final class MenuBarModeTests: XCTestCase {
         let delegate = AppDelegate(defaults: defaults, preflightScreenAccess: { true })
         var finishPanel: ((URL?) -> Void)?
         delegate.present(image: image()) {
-            EditorWindowController(image: $0, writeImage: board.replaceImage, chooseSaveURL: { _, reply in finishPanel = reply })
+            EditorWindowController(image: $0, writePNG: board.replaceWithPNG, chooseSaveURL: { _, reply in finishPanel = reply })
         }
         let window = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is EditorWindowController })
         let editor = try XCTUnwrap(window.windowController as? EditorWindowController)
@@ -70,7 +71,14 @@ final class MenuBarModeTests: XCTestCase {
         }
 
         try press("C", kVK_ANSI_C, modifiers: [.shift, .command])
-        try assertHasRedStroke(XCTUnwrap(NSImage(pasteboard: board)?.tiffRepresentation))
+        let items = try XCTUnwrap(board.pasteboardItems)
+        XCTAssertEqual(items.count, 1)
+        let item = try XCTUnwrap(items.first)
+        XCTAssertEqual(item.types, [.png])
+        let png = try XCTUnwrap(item.data(forType: .png))
+        XCTAssertEqual(Array(png.prefix(8)), [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+        try assertHasRedStroke(png)
+        XCTAssertNotNil(NSImage(pasteboard: board))
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(app.activationPolicy(), .accessory)
         XCTAssertTrue(editor.hasUnsavedChanges)
@@ -106,10 +114,30 @@ final class MenuBarModeTests: XCTestCase {
         XCTAssertTrue(editor.hasUnsavedChanges)
     }
 
+    func testFailedPNGExportLeavesExistingClipboardUntouched() throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        XCTAssertTrue(board.setString("keep this", forType: .string))
+        let changeCount = board.changeCount
+        let editor = EditorWindowController(image: NSImage(), writePNG: board.replaceWithPNG)
+        defer { editor.close() }
+        editor.menuBarModeEnabled = true
+        editor.showWindow(nil)
+        editor.copyImage(nil)
+
+        XCTAssertEqual(board.changeCount, changeCount)
+        XCTAssertEqual(board.string(forType: .string), "keep this")
+        let window = try XCTUnwrap(editor.window)
+        XCTAssertTrue(window.isVisible)
+        let errorSheet = try XCTUnwrap(window.attachedSheet)
+        window.endSheet(errorSheet)
+    }
+
     func testFailedPasteboardAndFileWritesKeepTheDirtyEditorVisible() throws {
         let absentParent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         for failCopy in [true, false] {
-            let editor = EditorWindowController(image: image(), writeImage: { _ in false },
+            let editor = EditorWindowController(image: image(), writePNG: { _ in false },
                                                 chooseSaveURL: { _, reply in reply(absentParent.appendingPathComponent("shot.png")) })
             editor.menuBarModeEnabled = true
             let window = try XCTUnwrap(editor.window)
@@ -126,7 +154,7 @@ final class MenuBarModeTests: XCTestCase {
     func testCanvasCopyAndMinimizeOrCloseRespectMode() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        let editor = EditorWindowController(image: image(), writeImage: board.replaceImage,
+        let editor = EditorWindowController(image: image(), writePNG: board.replaceWithPNG,
                                             chooseSaveURL: { _, reply in reply(nil) })
         defer { editor.close() }
         let window = try XCTUnwrap(editor.window)

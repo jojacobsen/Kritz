@@ -14,7 +14,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     private let canvas: CanvasView
     typealias ChooseSaveURL = (NSWindow, @escaping (URL?) -> Void) -> Void
     private let chooseSaveURL: ChooseSaveURL
-    private let writeImage: (NSImage) -> Bool
+    private let writePNG: (Data) -> Bool
     private let scrollView = NSScrollView()
     private var toolButtons: [NSButton] = []
     private let lineWidths: [CGFloat] = [2, 4, 8, 14]
@@ -29,9 +29,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     private let statusBarHeight: CGFloat = 26
     private let topBarHeight: CGFloat = 48
 
-    init(image: NSImage, writeImage: ((NSImage) -> Bool)? = nil, chooseSaveURL: ChooseSaveURL? = nil) {
+    init(image: NSImage, writePNG: ((Data) -> Bool)? = nil, chooseSaveURL: ChooseSaveURL? = nil) {
         canvas = CanvasView(image: image)
-        self.writeImage = writeImage ?? NSPasteboard.general.replaceImage
+        self.writePNG = writePNG ?? NSPasteboard.general.replaceWithPNG
         self.chooseSaveURL = chooseSaveURL ?? EditorWindowController.presentSavePanel
 
         let window = EditorWindow(
@@ -611,8 +611,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func copy(_ sender: Any?) { copyImage(sender) }
 
     @objc func copyImage(_ sender: Any?) {
-        guard let flat = canvas.exportImage() else { presentExportError(); return }
-        guard writeImage(flat) else { presentExportError(); return }
+        guard let png = canvas.exportPNGData(), writePNG(png) else { presentExportError(); return }
         // In menu-bar mode a clipboard copy isn't a saved file. A subsequent New
         // Capture must still ask before replacing unsaved, editable annotations.
         if !hideInMenuBarMode() { canvas.isDirty = false }
@@ -803,9 +802,9 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 }
 
 extension NSPasteboard {
-    func replaceImage(_ image: NSImage) -> Bool {
+    func replaceWithPNG(_ data: Data) -> Bool {
         clearContents()
-        return writeObjects([image])
+        return setData(data, forType: .png)
     }
 }
 

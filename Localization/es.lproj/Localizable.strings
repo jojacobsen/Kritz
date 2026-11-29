@@ -70,3 +70,12 @@
 "Click to record shortcut" = "Haz clic para grabar el atajo";
 "Type shortcut…" = "Pulsa el atajo…";
 "Clear" = "Borrar";
+
+"Run Kritz in the menu bar" = "Ejecutar Kritz en la barra de menús";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz permanece en la barra de menús. El icono del Dock solo aparece mientras el editor está visible.";
+"Request Screen Recording…" = "Solicitar permiso para grabar la pantalla…";
+"Show Editor shortcut:" = "Atajo para mostrar el editor:";
+"Show Editor" = "Mostrar editor";
+"New Capture" = "Nueva captura";
+"Shortcut unavailable. Choose a different key combination." = "Atajo no disponible. Elige otra combinación de teclas.";
+"Could not change menu-bar mode." = "No se pudo cambiar el modo de barra de menús.";

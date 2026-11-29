@@ -70,3 +70,12 @@
 "Click to record shortcut" = "點按以錄製快捷鍵";
 "Type shortcut…" = "請按快捷鍵…";
 "Clear" = "清除";
+
+"Run Kritz in the menu bar" = "在選單列中執行 Kritz";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz 會一直顯示在選單列中。只有在編輯器可見時，Dock 才會顯示其圖像。";
+"Request Screen Recording…" = "要求螢幕錄製權限…";
+"Show Editor shortcut:" = "顯示編輯器快速鍵：";
+"Show Editor" = "顯示編輯器";
+"New Capture" = "新增截圖";
+"Shortcut unavailable. Choose a different key combination." = "無法使用此快速鍵。請選擇其他按鍵組合。";
+"Could not change menu-bar mode." = "無法更改選單列模式。";

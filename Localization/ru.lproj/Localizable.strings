@@ -70,3 +70,12 @@
 "Click to record shortcut" = "Нажмите, чтобы записать сочетание";
 "Type shortcut…" = "Нажмите сочетание…";
 "Clear" = "Очистить";
+
+"Run Kritz in the menu bar" = "Показывать Kritz в строке меню";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz остаётся в строке меню. Значок в Dock появляется, только когда виден редактор.";
+"Request Screen Recording…" = "Запросить доступ к записи экрана…";
+"Show Editor shortcut:" = "Сочетание для редактора:";
+"Show Editor" = "Показать редактор";
+"New Capture" = "Новый снимок";
+"Shortcut unavailable. Choose a different key combination." = "Сочетание клавиш недоступно. Выберите другое.";
+"Could not change menu-bar mode." = "Не удалось изменить режим строки меню.";

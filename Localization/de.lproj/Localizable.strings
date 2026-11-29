@@ -78,3 +78,12 @@
 "Click to record shortcut" = "Zum Aufnehmen klicken";
 "Type shortcut…" = "Shortcut drücken…";
 "Clear" = "Löschen";
+
+"Run Kritz in the menu bar" = "Kritz in der Menüleiste ausführen";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz bleibt in der Menüleiste. Das Dock-Symbol erscheint nur, solange der Editor sichtbar ist.";
+"Request Screen Recording…" = "Zugriff auf Bildschirmaufnahme anfragen…";
+"Show Editor shortcut:" = "Kurzbefehl für den Editor:";
+"Show Editor" = "Editor einblenden";
+"New Capture" = "Neue Aufnahme";
+"Shortcut unavailable. Choose a different key combination." = "Kurzbefehl nicht verfügbar. Wähle eine andere Tastenkombination.";
+"Could not change menu-bar mode." = "Der Menüleistenmodus konnte nicht geändert werden.";

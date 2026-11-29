@@ -70,3 +70,12 @@
 "Click to record shortcut" = "Kliknij, aby nagrać skrót";
 "Type shortcut…" = "Naciśnij skrót…";
 "Clear" = "Wyczyść";
+
+"Run Kritz in the menu bar" = "Uruchamiaj Kritz na pasku menu";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz pozostaje na pasku menu. Ikona w Docku pojawia się tylko wtedy, gdy edytor jest widoczny.";
+"Request Screen Recording…" = "Poproś o dostęp do nagrywania ekranu…";
+"Show Editor shortcut:" = "Skrót do edytora:";
+"Show Editor" = "Pokaż edytor";
+"New Capture" = "Nowy zrzut";
+"Shortcut unavailable. Choose a different key combination." = "Skrót niedostępny. Wybierz inną kombinację klawiszy.";
+"Could not change menu-bar mode." = "Nie udało się zmienić trybu paska menu.";

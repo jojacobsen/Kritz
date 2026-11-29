@@ -85,7 +85,7 @@ swift build
 
 Open `Package.swift` directly in Xcode to build and debug the executable target there.
 
-To test alongside an installed release, build **Kritz Local** instead. It has separate preferences and its own Screen Recording entry:
+To test without replacing an installed release, build **Kritz Local** instead. It has separate preferences and its own Screen Recording entry:
 
 ```bash
 ./build-app.sh local
@@ -93,6 +93,8 @@ open build/Kritz.app
 ```
 
 Ad-hoc signing means macOS may require a new grant after the executable changes. Grant access to the exact `build/Kritz.app` you're launching (use **+** in Screen Recording settings if necessary), then reopen that same bundle without rebuilding.
+
+**One instance per macOS user:** Kritz and Kritz Local share a lock. Even `open -n` hands off to the running copy without registering another shortcut or taking a new capture. When idle, it shows the existing editor, or Settings if there is no editor. A quit or crash releases the lock automatically. Quit the running copy before switching builds. A new build also defers to a recognizable older Kritz already running, but older versions launched *afterwards* don't know about the lock.
 
 ### Menu-bar mode
 
@@ -123,6 +125,7 @@ Both global shortcuts can be changed or cleared in Settings. **Settings…** and
 ```
 Sources/Kritz/
   main.swift                   App entry point
+  SingleInstance.swift         Per-user launch lock and handoff
   AppDelegate.swift            Menu, capture trigger, window management
   CaptureController.swift      Screen capture (screencapture + own crop)
   SelectionOverlay.swift       Crosshair region overlay + countdown

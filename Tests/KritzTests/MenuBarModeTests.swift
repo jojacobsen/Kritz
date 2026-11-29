@@ -269,6 +269,40 @@ final class MenuBarModeTests: XCTestCase {
         XCTAssertFalse(restoreRecorder.isEnabled)
     }
 
+    func testDuplicateLaunchRevealsSettingsOrTheSameDirtyEditor() throws {
+        let app = NSApplication.shared
+        let oldPolicy = app.activationPolicy(), oldMenu = app.mainMenu
+        defer { app.mainMenu = oldMenu; app.setActivationPolicy(oldPolicy) }
+        let suite = "KritzTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.menuBarModeEnabled = true
+        for action in ShortcutAction.allCases { action.store(nil, in: defaults) }
+        var preflights = 0
+        let delegate = AppDelegate(defaults: defaults, preflightScreenAccess: { preflights += 1; return false },
+                                   requestScreenAccess: { XCTFail("A duplicate must not request screen access"); return false })
+        delegate.revealRunningInstance() // handoff during startup
+        delegate.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        defer { if let item = delegate.statusItem { NSStatusBar.system.removeStatusItem(item) } }
+        let settings = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is PreferencesWindowController })
+        settings.close()
+        XCTAssertEqual(preflights, 1) // Settings refreshed its status; no capture or permission request
+
+        delegate.present(image: image())
+        let window = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is EditorWindowController })
+        defer { window.close() }
+        let canvas = try XCTUnwrap(window.firstResponder as? CanvasView)
+        try annotate(canvas, in: window)
+        window.performClose(nil)
+        XCTAssertFalse(window.isVisible)
+        delegate.revealRunningInstance()
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(canvas.isDirty)
+        XCTAssertEqual(canvas.annotations.count, 1)
+        XCTAssertNil(window.attachedSheet)
+        XCTAssertEqual(preflights, 1)
+    }
+
     func testShortcutsKeepIndependentSettingsIncludingTheLegacyCaptureKey() throws {
         let suite = "KritzTests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

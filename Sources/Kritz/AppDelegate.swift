@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let preflightScreenAccess: () -> Bool
     private let requestScreenAccess: () -> Bool
     private var isRequestingScreenAccess = false
+    private var finishedLaunching = false
+    private var revealAfterLaunch = false
 
     static let timerPresets = [3, 5, 10]
 
@@ -48,6 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             NSApp.activate(ignoringOtherApps: true)
             startCapture(after: 0)
         }
+        finishedLaunching = true
+        if revealAfterLaunch { revealRunningInstance() }
     }
 
     @objc func checkForUpdates(_ sender: Any?) { updaterController?.updater.checkForUpdates() }
@@ -180,6 +184,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    /// A second process is asking to foreground this one, not to take a screenshot.
+    func revealRunningInstance() {
+        guard finishedLaunching else { revealAfterLaunch = true; return }
+        guard !isRequestingScreenAccess else { return }
+        if isCapturing || NSApp.modalWindow != nil {
+            NSApp.activate(ignoringOtherApps: true)
+        } else if editor != nil {
+            showEditor(nil)
+        } else {
+            showPreferences(nil)
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

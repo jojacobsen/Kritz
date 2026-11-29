@@ -53,6 +53,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$BUILD</string>
+    <key>KritzUsesInstanceLock</key><true/>
     <key>LSMinimumSystemVersion</key><string>$MIN_MACOS</string>
     <!-- Avoid a Dock tile at agent launch; main.swift selects .regular unless the user opted in. -->
     <key>LSUIElement</key><true/>

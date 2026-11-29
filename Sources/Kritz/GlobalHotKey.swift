@@ -1,50 +1,76 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// One system-wide hot key, registered via the Carbon Hot Key API. This works from any
-/// app without the Accessibility permission (unlike an `NSEvent` global monitor) and
-/// fires `action` on the main thread when pressed. To change the key, replace the
-/// instance (deinit unregisters the old one first).
-final class GlobalHotKey {
-    private var hotKeyRef: EventHotKeyRef?
+/// Carbon delivers all registered shortcuts to one dispatcher on the main run loop.
+final class GlobalHotKeys {
+    private var registrations: [ShortcutAction: EventHotKeyRef] = [:]
     private var eventHandler: EventHandlerRef?
-    private let action: () -> Void
-    private static let signature = OSType(0x4B525A54) // 'KRZT'
-    private let hotKeyID = EventHotKeyID(signature: GlobalHotKey.signature, id: 1)
+    private let onPress: (ShortcutAction) -> Void
+    static let signature = OSType(0x4B525A54) // 'KRZT'
 
-    /// `keyCode` is a virtual key code; `carbonModifiers` is an OR of cmdKey/shiftKey/…
-    /// Returns nil if the handler can't be installed or the combo can't be registered
-    /// (e.g. it's reserved by the system).
-    init?(keyCode: UInt32, carbonModifiers: UInt32, action: @escaping () -> Void) {
-        self.action = action
+    init(onPress: @escaping (ShortcutAction) -> Void) {
+        self.onPress = onPress
+    }
 
+    /// Releases the old bindings first. An empty set suspends global keys while recording.
+    func setBindings(_ bindings: [ShortcutAction: HotKeyShortcut]) -> Set<ShortcutAction> {
+        unregisterAll()
+        guard !bindings.isEmpty else { return [] }
+        guard eventHandler != nil || installHandler() else { return Set(bindings.keys) }
+        var unavailable: Set<ShortcutAction> = []
+        for action in ShortcutAction.allCases {
+            guard let shortcut = bindings[action] else { continue }
+            // A capture shortcut configured before menu-bar mode existed can already
+            // use the restore default. Keep capture working; flag restore in Settings.
+            if action == .showEditor, let capture = bindings[.newCapture], shortcut.hasSameBinding(as: capture) {
+                unavailable.insert(action)
+                continue
+            }
+            let id = EventHotKeyID(signature: Self.signature, id: action.rawValue)
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(UInt32(shortcut.keyCode), shortcut.carbonModifiers, id,
+                                             GetEventDispatcherTarget(), 0, &ref)
+            if status == noErr, let ref {
+                registrations[action] = ref
+            } else {
+                NSLog("Kritz: could not register %@ (%d)", shortcut.displayString, status)
+                unavailable.insert(action)
+            }
+        }
+        return unavailable
+    }
+
+    private func installHandler() -> Bool {
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                       eventKind: UInt32(kEventHotKeyPressed))
         let userData = Unmanaged.passUnretained(self).toOpaque()
         let installStatus = InstallEventHandler(GetEventDispatcherTarget(), { _, event, userData in
-            guard let event, let userData else { return noErr }
+            guard let event, let userData else { return OSStatus(eventNotHandledErr) }
             var firedID = EventHotKeyID()
-            GetEventParameter(event, EventParamName(kEventParamDirectObject),
-                              EventParamType(typeEventHotKeyID), nil,
-                              MemoryLayout<EventHotKeyID>.size, nil, &firedID)
-            if firedID.signature == GlobalHotKey.signature {
-                let me = Unmanaged<GlobalHotKey>.fromOpaque(userData).takeUnretainedValue()
-                me.action()   // Carbon dispatches on the main run loop
-            }
+            let status = GetEventParameter(event, EventParamName(kEventParamDirectObject),
+                                           EventParamType(typeEventHotKeyID), nil,
+                                           MemoryLayout<EventHotKeyID>.size, nil, &firedID)
+            guard status == noErr else { return OSStatus(eventNotHandledErr) }
+            let keys = Unmanaged<GlobalHotKeys>.fromOpaque(userData).takeUnretainedValue()
+            guard firedID.signature == GlobalHotKeys.signature, let action = ShortcutAction(rawValue: firedID.id),
+                  keys.registrations[action] != nil else { return OSStatus(eventNotHandledErr) }
+            keys.onPress(action)
             return noErr
         }, 1, &eventType, userData, &eventHandler)
-        guard installStatus == noErr else { return nil }
-
-        let registerStatus = RegisterEventHotKey(keyCode, carbonModifiers, hotKeyID,
-                                                 GetEventDispatcherTarget(), 0, &hotKeyRef)
-        guard registerStatus == noErr, hotKeyRef != nil else {
-            if let eventHandler { RemoveEventHandler(eventHandler) }
-            return nil
+        guard installStatus == noErr else {
+            NSLog("Kritz: could not install hot key handler (%d)", installStatus)
+            return false
         }
+        return true
+    }
+
+    private func unregisterAll() {
+        for ref in registrations.values { UnregisterEventHotKey(ref) }
+        registrations.removeAll()
     }
 
     deinit {
-        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        unregisterAll()
         if let eventHandler { RemoveEventHandler(eventHandler) }
     }
 }
@@ -56,12 +82,6 @@ struct HotKeyShortcut: Equatable {
     let modifierFlags: NSEvent.ModifierFlags
     /// Glyph/label for the key (e.g. "2", "A", "←"), captured when recorded.
     let keyLabel: String
-
-    /// The default shortcut applied on first launch: ⇧⌘2 (next to the macOS
-    /// screenshot shortcuts ⇧⌘3/4/5, which are reserved).
-    static let `default` = HotKeyShortcut(keyCode: UInt16(kVK_ANSI_2),
-                                          modifierFlags: [.command, .shift],
-                                          keyLabel: "2")
 
     var carbonModifiers: UInt32 {
         var m: UInt32 = 0
@@ -97,7 +117,7 @@ struct HotKeyShortcut: Equatable {
 
     private static func label(for event: NSEvent) -> String {
         if let special = specialKeys[Int(event.keyCode)] { return special }
-        let chars = event.charactersIgnoringModifiers ?? ""
+        let chars = event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers ?? ""
         return chars.isEmpty ? "key \(event.keyCode)" : chars.uppercased()
     }
 
@@ -111,40 +131,37 @@ struct HotKeyShortcut: Equatable {
         kVK_F11: "F11", kVK_F12: "F12",
     ]
 
-    // MARK: - Persistence
+    func hasSameBinding(as other: HotKeyShortcut) -> Bool {
+        keyCode == other.keyCode && carbonModifiers == other.carbonModifiers
+    }
+}
 
-    private static let configuredKey = "GlobalCaptureHotKey.configured"
-    private static let keyCodeKey = "GlobalCaptureHotKey.keyCode"
-    private static let modifiersKey = "GlobalCaptureHotKey.modifiers"
-    private static let labelKey = "GlobalCaptureHotKey.label"
+enum ShortcutAction: UInt32, CaseIterable {
+    case newCapture = 1, showEditor
 
-    /// The stored shortcut, or nil if the user cleared it. On first launch (nothing
-    /// stored yet) the default is installed and returned.
-    static var stored: HotKeyShortcut? {
-        let d = UserDefaults.standard
-        guard d.bool(forKey: configuredKey) else {
-            HotKeyShortcut.default.save()
-            return .default
+    private var prefix: String {
+        switch self {
+        case .newCapture: return "GlobalCaptureHotKey" // keep existing custom and cleared shortcuts
+        case .showEditor: return "GlobalShowEditorHotKey"
         }
-        let code = d.integer(forKey: keyCodeKey)
-        guard code >= 0 else { return nil } // explicitly cleared
-        let mods = NSEvent.ModifierFlags(rawValue: UInt(d.integer(forKey: modifiersKey)))
-        let label = d.string(forKey: labelKey) ?? ""
-        return HotKeyShortcut(keyCode: UInt16(code), modifierFlags: mods, keyLabel: label)
     }
 
-    func save() {
-        let d = UserDefaults.standard
-        d.set(true, forKey: Self.configuredKey)
-        d.set(Int(keyCode), forKey: Self.keyCodeKey)
-        d.set(Int(modifierFlags.rawValue), forKey: Self.modifiersKey)
-        d.set(keyLabel, forKey: Self.labelKey)
+    func shortcut(in defaults: UserDefaults) -> HotKeyShortcut? {
+        guard defaults.bool(forKey: "\(prefix).configured") else {
+            return self == .newCapture
+                ? HotKeyShortcut(keyCode: UInt16(kVK_ANSI_2), modifierFlags: [.command, .shift], keyLabel: "2")
+                : HotKeyShortcut(keyCode: UInt16(kVK_ANSI_1), modifierFlags: [.command, .shift], keyLabel: "1")
+        }
+        guard let code = UInt16(exactly: defaults.integer(forKey: "\(prefix).keyCode")) else { return nil }
+        let flags = UInt(bitPattern: defaults.integer(forKey: "\(prefix).modifiers"))
+        return HotKeyShortcut(keyCode: code, modifierFlags: NSEvent.ModifierFlags(rawValue: flags),
+                              keyLabel: defaults.string(forKey: "\(prefix).label") ?? "")
     }
 
-    /// Records that the user cleared the shortcut (so the default isn't re-applied).
-    static func clearStored() {
-        let d = UserDefaults.standard
-        d.set(true, forKey: configuredKey)
-        d.set(-1, forKey: keyCodeKey)
+    func store(_ shortcut: HotKeyShortcut?, in defaults: UserDefaults) {
+        defaults.set(true, forKey: "\(prefix).configured")
+        defaults.set(shortcut.map { Int($0.keyCode) } ?? -1, forKey: "\(prefix).keyCode")
+        defaults.set(shortcut.map { Int($0.modifierFlags.rawValue) }, forKey: "\(prefix).modifiers")
+        defaults.set(shortcut?.keyLabel, forKey: "\(prefix).label")
     }
 }

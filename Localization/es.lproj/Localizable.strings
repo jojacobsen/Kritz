@@ -70,3 +70,11 @@
 "Click to record shortcut" = "Haz clic para grabar el atajo";
 "Type shortcut…" = "Pulsa el atajo…";
 "Clear" = "Borrar";
+
+"Run Kritz in the menu bar" = "Ejecutar Kritz en la barra de menús";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Se oculta el icono del Dock. Después de copiar o guardar, usa «Mostrar editor» para volver a la misma captura.";
+"Show Editor shortcut:" = "Atajo para mostrar el editor:";
+"Show Editor" = "Mostrar editor";
+"New Capture" = "Nueva captura";
+"Shortcut unavailable. Choose a different key combination." = "Atajo no disponible. Elige otra combinación de teclas.";
+"Could not change menu-bar mode." = "No se pudo cambiar el modo de barra de menús.";

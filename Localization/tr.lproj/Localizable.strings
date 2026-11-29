@@ -70,3 +70,11 @@
 "Click to record shortcut" = "Kısayolu kaydetmek için tıklayın";
 "Type shortcut…" = "Kısayola basın…";
 "Clear" = "Temizle";
+
+"Run Kritz in the menu bar" = "Kritz’i menü çubuğunda çalıştır";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dock simgesi gizlenir. Kopyaladıktan veya kaydettikten sonra aynı görüntüye dönmek için “Düzenleyiciyi Göster”i seçin.";
+"Show Editor shortcut:" = "Düzenleyiciyi gösterme kestirmesi:";
+"Show Editor" = "Düzenleyiciyi Göster";
+"New Capture" = "Yeni Ekran Görüntüsü";
+"Shortcut unavailable. Choose a different key combination." = "Bu kestirme kullanılamıyor. Başka bir tuş birleşimi seçin.";
+"Could not change menu-bar mode." = "Menü çubuğu modu değiştirilemedi.";

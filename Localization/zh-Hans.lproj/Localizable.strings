@@ -70,3 +70,11 @@
 "Click to record shortcut" = "点按以录制快捷键";
 "Type shortcut…" = "请按快捷键…";
 "Clear" = "清除";
+
+"Run Kritz in the menu bar" = "在菜单栏中运行 Kritz";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "程序坞图标将隐藏。拷贝或存储后，选择“显示编辑器”即可返回同一张截图。";
+"Show Editor shortcut:" = "显示编辑器快捷键：";
+"Show Editor" = "显示编辑器";
+"New Capture" = "新建截图";
+"Shortcut unavailable. Choose a different key combination." = "此快捷键不可用。请选择其他组合键。";
+"Could not change menu-bar mode." = "无法更改菜单栏模式。";

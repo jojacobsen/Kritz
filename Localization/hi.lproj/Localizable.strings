@@ -70,3 +70,11 @@
 "Click to record shortcut" = "शॉर्टकट रिकॉर्ड करने के लिए क्लिक करें";
 "Type shortcut…" = "शॉर्टकट दबाएँ…";
 "Clear" = "साफ़ करें";
+
+"Run Kritz in the menu bar" = "Kritz को मेनू बार में चलाएँ";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dock आइकॉन छिप जाता है। कॉपी करने या सहेजने के बाद उसी कैप्चर पर लौटने के लिए “संपादक दिखाएँ” चुनें।";
+"Show Editor shortcut:" = "संपादक दिखाने का शॉर्टकट:";
+"Show Editor" = "संपादक दिखाएँ";
+"New Capture" = "नया कैप्चर";
+"Shortcut unavailable. Choose a different key combination." = "यह शॉर्टकट उपलब्ध नहीं है। कोई दूसरा कुंजी संयोजन चुनें।";
+"Could not change menu-bar mode." = "मेनू बार मोड बदला नहीं जा सका।";

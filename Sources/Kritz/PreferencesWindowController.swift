@@ -1,146 +1,159 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// A click-to-record control for a keyboard shortcut. Click it, then press the desired
-/// combo (at least one of ⌘/⌥/⌃). Esc cancels recording; Delete/Backspace clears.
-final class HotKeyRecorderView: NSView {
-    var shortcut: HotKeyShortcut? { didSet { updateTitle() } }
-    var onChange: ((HotKeyShortcut?) -> Void)?
-
-    private let button = NSButton()
-    private var monitor: Any?
-    private var isRecording = false { didSet { updateTitle() } }
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        button.bezelStyle = .rounded
-        button.setButtonType(.momentaryPushIn)
-        button.target = self
-        button.action = #selector(toggle)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(button)
-        NSLayoutConstraint.activate([
-            button.leadingAnchor.constraint(equalTo: leadingAnchor),
-            button.trailingAnchor.constraint(equalTo: trailingAnchor),
-            button.topAnchor.constraint(equalTo: topAnchor),
-            button.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-        updateTitle()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    deinit { stopRecording() }
-
-    private func updateTitle() {
-        if isRecording {
-            button.title = L("Type shortcut…")
-        } else {
-            button.title = shortcut?.displayString ?? L("Click to record shortcut")
-        }
-    }
-
-    @objc private func toggle() {
-        if isRecording { stopRecording() } else { startRecording() }
-    }
-
-    private func startRecording() {
-        isRecording = true
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
-            self?.handle(event)
-            return nil // swallow the event while recording
-        }
-    }
-
-    private func stopRecording() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        isRecording = false
-    }
-
-    private func handle(_ event: NSEvent) {
-        switch Int(event.keyCode) {
-        case kVK_Escape:
-            stopRecording() // cancel, keep the current shortcut
-        case kVK_Delete, kVK_ForwardDelete:
-            shortcut = nil
-            onChange?(nil)
-            stopRecording()
-        default:
-            guard let recorded = HotKeyShortcut.from(event: event) else {
-                NSSound.beep() // needs at least one of ⌘/⌥/⌃
-                return
-            }
-            shortcut = recorded
-            onChange?(recorded)
-            stopRecording()
-        }
+extension UserDefaults {
+    var menuBarModeEnabled: Bool {
+        get { bool(forKey: "MenuBarModeEnabled") }
+        set { set(newValue, forKey: "MenuBarModeEnabled") }
     }
 }
 
-/// A small Settings window; currently just the global capture shortcut.
-final class PreferencesWindowController: NSWindowController {
-    /// Called whenever the stored shortcut changes, so the app can re-register it.
-    var onShortcutChange: ((HotKeyShortcut?) -> Void)?
+final class PreferencesWindowController: NSWindowController, NSWindowDelegate {
+    var onModeChange: ((Bool) -> Void)?
+    var onUpdateHotKeys: ((_ suspended: Bool) -> Void)?
+    var unavailableShortcuts: Set<ShortcutAction> = [] { didSet { updateControls() } }
 
-    private let recorder = HotKeyRecorderView(frame: .zero)
+    private let defaults: UserDefaults
+    private let modeButton = NSButton(checkboxWithTitle: L("Run Kritz in the menu bar"), target: nil, action: nil)
+    private var recordButtons: [ShortcutAction: NSButton] = [:]
+    private var clearButtons: [ShortcutAction: NSButton] = [:]
+    private var recording: ShortcutAction?
+    private var monitor: Any?
 
-    init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 150),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = L("Settings")
         window.isReleasedWhenClosed = false
         super.init(window: window)
-        buildUI()
-        recorder.shortcut = HotKeyShortcut.stored
-        recorder.onChange = { [weak self] shortcut in
-            if let shortcut { shortcut.save() } else { HotKeyShortcut.clearStored() }
-            self?.onShortcutChange?(shortcut)
+        window.delegate = self
+        modeButton.target = self
+        modeButton.action = #selector(toggleMode(_:))
+
+        func row(_ action: ShortcutAction, _ title: String) -> [NSView] {
+            let record = NSButton(title: L("Click to record shortcut"), target: self, action: #selector(recordShortcut(_:)))
+            let clear = NSButton(title: L("Clear"), target: self, action: #selector(clearShortcut(_:)))
+            record.tag = Int(action.rawValue)
+            clear.tag = record.tag
+            record.setAccessibilityLabel(title)
+            record.widthAnchor.constraint(greaterThanOrEqualToConstant: max(150, record.fittingSize.width)).isActive = true
+            recordButtons[action] = record
+            clearButtons[action] = clear
+            return [NSTextField(labelWithString: title), record, clear]
         }
+        let grid = NSGridView(views: [row(.newCapture, L("Global capture shortcut:")),
+                                      row(.showEditor, L("Show Editor shortcut:"))])
+        grid.rowAlignment = .firstBaseline
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .fill
+
+        let hint = NSTextField(wrappingLabelWithString:
+            L("The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture."))
+        hint.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        hint.textColor = .secondaryLabelColor
+        let width = max(440, grid.fittingSize.width, modeButton.fittingSize.width)
+        hint.preferredMaxLayoutWidth = width
+        hint.widthAnchor.constraint(equalToConstant: width).isActive = true
+
+        let stack = NSStackView(views: [modeButton, hint, grid])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 6
+        stack.setCustomSpacing(20, after: hint)
+        stack.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        window.contentView = stack
+        window.setContentSize(stack.fittingSize)
+        updateControls()
         window.center()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    private func buildUI() {
-        guard let content = window?.contentView else { return }
-
-        let label = NSTextField(labelWithString: L("Global capture shortcut:"))
-        let clear = NSButton(title: L("Clear"), target: self, action: #selector(clearShortcut))
-        clear.bezelStyle = .rounded
-        let caption = NSTextField(wrappingLabelWithString:
-            L("Press this shortcut from any app to start a capture."))
-        caption.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        caption.textColor = .secondaryLabelColor
-
-        for v in [label, recorder, clear, caption] {
-            v.translatesAutoresizingMaskIntoConstraints = false
-            content.addSubview(v)
+    private func updateControls() {
+        modeButton.state = defaults.menuBarModeEnabled ? .on : .off
+        for (action, button) in recordButtons {
+            let shortcut = action.shortcut(in: defaults)
+            button.title = recording == action ? L("Type shortcut…") : shortcut?.displayString ?? L("Click to record shortcut")
+            button.isEnabled = action == .newCapture || defaults.menuBarModeEnabled
+            let warning = unavailableShortcuts.contains(action) ? L("Shortcut unavailable. Choose a different key combination.") : nil
+            button.image = warning.flatMap { NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: $0) }
+            button.imagePosition = .imageLeading
+            button.toolTip = warning
+            clearButtons[action]?.isEnabled = button.isEnabled && shortcut != nil
         }
-
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            label.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
-
-            recorder.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 10),
-            recorder.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-            recorder.widthAnchor.constraint(greaterThanOrEqualToConstant: 150),
-
-            clear.leadingAnchor.constraint(equalTo: recorder.trailingAnchor, constant: 8),
-            clear.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-            clear.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -20),
-
-            caption.leadingAnchor.constraint(equalTo: label.leadingAnchor),
-            caption.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            caption.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 16),
-        ])
     }
 
-    @objc private func clearShortcut() {
-        recorder.shortcut = nil
-        HotKeyShortcut.clearStored()
-        onShortcutChange?(nil)
+    @objc private func toggleMode(_ sender: NSButton) {
+        let enabled = sender.state == .on
+        if recording != nil { finishRecording() }
+        onModeChange?(enabled)
+        updateControls()
+    }
+
+    @objc private func recordShortcut(_ sender: NSButton) {
+        guard let action = ShortcutAction(rawValue: UInt32(sender.tag)) else { return }
+        if action == recording { finishRecording(); return }
+        recording = action
+        updateControls()
+        guard monitor == nil else { return }
+        // Otherwise Carbon can intercept an existing binding before the recorder sees it.
+        onUpdateHotKeys?(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.window, let action = self.recording else { return event }
+            switch Int(event.keyCode) {
+            case kVK_Escape: self.finishRecording()
+            case kVK_Delete, kVK_ForwardDelete: self.assign(nil, to: action)
+            default:
+                if let shortcut = HotKeyShortcut.from(event: event) {
+                    self.assign(shortcut, to: action)
+                } else {
+                    NSSound.beep()
+                }
+            }
+            return nil
+        }
+    }
+
+    @objc private func clearShortcut(_ sender: NSButton) {
+        guard let action = ShortcutAction(rawValue: UInt32(sender.tag)) else { return }
+        assign(nil, to: action)
+    }
+
+    private func assign(_ shortcut: HotKeyShortcut?, to action: ShortcutAction) {
+        let other: ShortcutAction = action == .newCapture ? .showEditor : .newCapture
+        if defaults.menuBarModeEnabled, let shortcut, let otherShortcut = other.shortcut(in: defaults),
+           shortcut.hasSameBinding(as: otherShortcut) {
+            finishRecording()
+            showShortcutError()
+            return
+        }
+        let previous = action.shortcut(in: defaults)
+        action.store(shortcut, in: defaults)
+        finishRecording()
+        if unavailableShortcuts.contains(action) {
+            action.store(previous, in: defaults)
+            onUpdateHotKeys?(false)
+            showShortcutError()
+        }
+    }
+
+    private func showShortcutError() {
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = L("Shortcut unavailable. Choose a different key combination.")
+        alert.beginSheetModal(for: window)
+    }
+
+    private func finishRecording() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        recording = nil
+        onUpdateHotKeys?(false)
+        updateControls()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if recording != nil { finishRecording() }
     }
 }

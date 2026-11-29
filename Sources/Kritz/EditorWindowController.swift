@@ -8,8 +8,12 @@ import UniformTypeIdentifiers
 final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     var onClose: ((EditorWindowController) -> Void)?
+    var menuBarModeEnabled = false
 
     private let canvas: CanvasView
+    typealias ChooseSaveURL = (NSWindow, @escaping (URL?) -> Void) -> Void
+    private let chooseSaveURL: ChooseSaveURL
+    private let writeImage: (NSImage) -> Bool
     private let scrollView = NSScrollView()
     private var toolButtons: [NSButton] = []
     private let lineWidths: [CGFloat] = [2, 4, 8, 14]
@@ -24,10 +28,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     private let statusBarHeight: CGFloat = 26
     private let topBarHeight: CGFloat = 48
 
-    init(image: NSImage) {
+    init(image: NSImage, writeImage: ((NSImage) -> Bool)? = nil, chooseSaveURL: ChooseSaveURL? = nil) {
         canvas = CanvasView(image: image)
+        self.writeImage = writeImage ?? NSPasteboard.general.replaceImage
+        self.chooseSaveURL = chooseSaveURL ?? EditorWindowController.presentSavePanel
 
-        let window = NSWindow(
+        let window = EditorWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
@@ -48,6 +54,23 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     deinit { NotificationCenter.default.removeObserver(self) }
+
+    override func showWindow(_ sender: Any?) {
+        if NSApp.isHidden { NSApp.unhide(sender) }
+        if window?.isMiniaturized == true { window?.deminiaturize(sender) }
+        super.showWindow(sender)
+        window?.makeKeyAndOrderFront(sender)
+    }
+
+    @discardableResult
+    fileprivate func hideInMenuBarMode() -> Bool {
+        guard menuBarModeEnabled, let window else { return false }
+        window.orderOut(nil)
+        if NSApp.isActive && !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeKey }) {
+            NSApp.hide(nil) // give focus back so the copied image can be pasted immediately
+        }
+        return true
+    }
 
     // MARK: - UI
 
@@ -147,7 +170,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
                               action: #selector(undo(_:)), target: self)
         let redo = iconButton(symbol: "arrow.uturn.forward", fallback: "↪︎", tip: L("Redo"),
                               action: #selector(redo(_:)), target: self)
-        let copy = iconButton(symbol: "doc.on.doc", fallback: "⧉", tip: L("Copy"),
+        let copy = iconButton(symbol: "doc.on.doc", fallback: "⧉", tip: L("Copy Image"),
                               action: #selector(copyImage(_:)), target: self)
         let save = iconButton(symbol: "square.and.arrow.down", fallback: "▼", tip: L("Save"),
                               action: #selector(saveDocument(_:)), target: self)
@@ -577,12 +600,15 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     @objc func undo(_ sender: Any?) { canvas.undo() }
     @objc func redo(_ sender: Any?) { canvas.redo() }
 
+    // Text fields handle their own Copy first; a canvas Copy reaches the controller.
+    @objc func copy(_ sender: Any?) { copyImage(sender) }
+
     @objc func copyImage(_ sender: Any?) {
         guard let flat = canvas.exportImage() else { presentExportError(); return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.writeObjects([flat])
-        canvas.isDirty = false
+        guard writeImage(flat) else { presentExportError(); return }
+        // In menu-bar mode a clipboard copy isn't a saved file. A subsequent New
+        // Capture must still ask before replacing unsaved, editable annotations.
+        if !hideInMenuBarMode() { canvas.isDirty = false }
     }
 
     @objc func printDocument(_ sender: Any?) {
@@ -611,9 +637,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     /// whether to save it, replace it, or cancel (keeping the current screenshot and
     /// discarding the new capture).
     func loadCapture(_ image: NSImage) {
-        canvas.commitTextEditing()
-        canvas.cancelCrop()
-        guard canvas.isDirty, let window else {
+        guard hasUnsavedChanges, let window else {
             replaceImage(with: image)
             return
         }
@@ -643,30 +667,41 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         DispatchQueue.main.async { [weak self] in self?.sizeWindowToImage() }
     }
 
-    @objc func saveDocument(_ sender: Any?) { save() }
+    @objc func saveDocument(_ sender: Any?) {
+        save { [weak self] written in
+            if written { self?.hideInMenuBarMode() }
+        }
+    }
 
-    /// Presents the save sheet. Calls `completion(true)` once the file is written.
-    private func save(completion: ((Bool) -> Void)? = nil) {
-        guard let window else { completion?(false); return }
+    private static func presentSavePanel(for window: NSWindow, completion: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png, .jpeg]
         panel.nameFieldStringValue = "\(L("Screenshot")).png"
         panel.canCreateDirectories = true
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK, let url = panel.url else { completion?(false); return }
+        panel.beginSheetModal(for: window) { response in
+            completion(response == .OK ? panel.url : nil)
+        }
+    }
+
+    private func save(completion: @escaping (Bool) -> Void) {
+        guard let window else { completion(false); return }
+        chooseSaveURL(window) { [weak self] url in
+            guard let self, let url else { completion(false); return }
             let ext = url.pathExtension.lowercased()
             let data = (ext == "jpg" || ext == "jpeg") ? canvas.exportJPEGData() : canvas.exportPNGData()
-            var ok = false
-            var writeError: Error?
-            if let data {
-                do { try data.write(to: url); ok = true } catch { writeError = error }
+            guard let data else {
+                presentSaveError(nil)
+                completion(false)
+                return
             }
-            if ok {
+            do {
+                try data.write(to: url, options: .atomic)
                 canvas.isDirty = false
-            } else {
-                presentSaveError(writeError)
+                completion(true)
+            } catch {
+                presentSaveError(error)
+                completion(false)
             }
-            completion?(ok)
         }
     }
 
@@ -719,33 +754,73 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     private var forceClose = false
 
+    var hasUnsavedChanges: Bool {
+        canvas.commitTextEditing()
+        return canvas.isDirty
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if forceClose || !canvas.isDirty { return true }
+        if hideInMenuBarMode() { return false }
+        if forceClose || !hasUnsavedChanges { return true }
+        confirmClose { [weak self] discard in
+            if discard { self?.forceClose = true; self?.window?.close() }
+        }
+        return false
+    }
+
+    func confirmClose(_ completion: @escaping (Bool) -> Void) {
+        guard let window else { completion(false); return }
         let alert = NSAlert()
         alert.messageText = L("Save this screenshot before closing?")
         alert.informativeText = L("If you don't save it, it will be lost.")
         alert.addButton(withTitle: L("Save"))         // first = default (rightmost)
         alert.addButton(withTitle: L("Cancel"))       // Esc
         alert.addButton(withTitle: L("Don't Save"))   // leftmost
-        alert.beginSheetModal(for: sender) { [weak self] response in
-            guard let self else { return }
+        alert.beginSheetModal(for: window) { [weak self] response in
             switch response {
             case .alertFirstButtonReturn: // Save
-                self.save { ok in
-                    if ok { self.forceClose = true; self.window?.close() }
-                }
+                guard let self else { completion(false); return }
+                self.save(completion: completion)
             case .alertThirdButtonReturn: // Don't Save
-                self.forceClose = true
-                self.window?.close()
+                completion(true)
             default:
-                break // Cancel: keep the window open
+                completion(false)
             }
         }
-        return false
     }
 
     func windowWillClose(_ notification: Notification) {
         onClose?(self)
+    }
+}
+
+extension NSPasteboard {
+    func replaceImage(_ image: NSImage) -> Bool {
+        clearContents()
+        return writeObjects([image])
+    }
+}
+
+private final class EditorWindow: NSWindow {
+    override func miniaturize(_ sender: Any?) {
+        if (windowController as? EditorWindowController)?.hideInMenuBarMode() == true { return }
+        super.miniaturize(sender)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        // An accessory app doesn't own the system menu bar. Resolve editor commands
+        // against this window, leaving text Copy to its field editor when appropriate.
+        guard let editor = windowController as? EditorWindowController, editor.menuBarModeEnabled,
+              attachedSheet == nil else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .control, .option, .function])
+        switch (event.charactersIgnoringModifiers?.lowercased(), flags) {
+        case ("c", [.shift, .command]): editor.copyImage(self)
+        case ("s", .command): editor.saveDocument(self)
+        case ("c", .command): return firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: self) == true
+        default: return false
+        }
+        return true
     }
 }
 

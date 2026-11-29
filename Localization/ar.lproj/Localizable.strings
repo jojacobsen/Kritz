@@ -70,3 +70,11 @@
 "Click to record shortcut" = "انقر لتسجيل الاختصار";
 "Type shortcut…" = "اضغط الاختصار…";
 "Clear" = "مسح";
+
+"Run Kritz in the menu bar" = "تشغيل Kritz في شريط القوائم";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "ستُخفى أيقونة Dock. بعد النسخ أو الحفظ، اختر «إظهار المحرر» للعودة إلى اللقطة نفسها.";
+"Show Editor shortcut:" = "اختصار إظهار المحرر:";
+"Show Editor" = "إظهار المحرر";
+"New Capture" = "لقطة جديدة";
+"Shortcut unavailable. Choose a different key combination." = "الاختصار غير متاح. اختر مجموعة مفاتيح أخرى.";
+"Could not change menu-bar mode." = "تعذّر تغيير وضع شريط القوائم.";

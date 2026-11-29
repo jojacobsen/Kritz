@@ -33,7 +33,8 @@ No cloud. No login. No subscription. Capture → mark up → copy or save. Done.
 - **Timed capture**: draw the region first, then a visible countdown runs (time to open a menu, hover a tooltip, and so on) with a tick sound, then it fires.
 - **Annotate**: arrow, text, rectangle, ellipse, highlighter, and a freehand-friendly toolset.
 - **Select tool**: click a placed element to **move and resize** it (arrows get start/end handles), `⌫` deletes.
-- **Copy & paste**: `⌘C` copies the result; `⌘V` pastes an image from the clipboard as a movable element.
+- **Copy & paste**: `⇧⌘C` copies the annotated image (`⌘C` also works on the canvas); `⌘V` pastes an image from the clipboard as a movable element.
+- **Optional menu-bar mode**: copy or save, return to your other app, then bring back the same editable capture with a global shortcut. No Dock icon needed.
 - **Step counter badges**, **ruler / measuring tool** (px), and **spotlight** to focus attention.
 - **Color eyedropper**: pick any on-screen color as the draw color (HEX also goes to the clipboard).
 - **OCR** (Apple Vision, offline) and **QR code reading** (CoreImage) straight from the screenshot.
@@ -84,15 +85,26 @@ swift build
 
 Open `Package.swift` directly in Xcode to build and debug the executable target there.
 
+### Menu-bar mode
+
+Open **Kritz → Settings…** (`⌘,`) and select **Run Kritz in the menu bar**. The camera icon replaces the Dock icon immediately. In this mode Kritz starts in the menu bar; choose **New Capture** (or **Open Image…** to annotate a file without taking a screenshot).
+
+**Copy Image** hides the editor after the clipboard write succeeds. **Save** (`⌘S`) hides it after the file is written; canceling the save sheet or encountering an error leaves it open. **Show Editor** brings back the same canvas, annotations, and undo history. Closing or minimizing the editor also hides it without discarding it. A clipboard copy alone doesn't count as a saved file in this mode: Kritz asks before replacing unsaved work or quitting.
+
+Both global shortcuts can be changed or cleared in Settings. **Settings…** and **Quit Kritz** are also in the camera menu. Turn the option off to return to the normal Dock and editor behavior.
+
 ### Shortcuts
 
 | Action | Shortcut |
 |---|---|
-| New screenshot | `⌘N` |
+| New capture from any app | `⇧⌘2` (configurable) |
+| Show the current editor from any app | `⇧⌘1` (configurable; menu-bar mode only) |
+| New screenshot while editing | `⌘N` |
 | Timed capture | *File → Timed Capture* |
 | Undo / Redo | `⌘Z` / `⇧⌘Z` |
-| Copy image | `⇧⌘C` |
+| Copy image | `⇧⌘C` or `⌘C` on the canvas |
 | Save | `⌘S` |
+| Settings | `⌘,` |
 | Repeat last area | `⇧⌘R` |
 
 ## Project structure
@@ -122,9 +134,9 @@ UI strings go through the `L(...)` helper. Translations live in `Localization/<l
 ## Roadmap
 
 - [x] Developer ID signing + Apple notarization (clean Gatekeeper install)
-- [ ] Multi-monitor selection (one overlay per screen)
-- [ ] Global hotkey (capture system-wide, even when Kritz isn't focused)
-- [ ] Menu-bar app mode (`LSUIElement`)
+- [x] Multi-monitor selection (one overlay per screen)
+- [x] Configurable global capture shortcut
+- [x] Opt-in menu-bar mode with a separate Show Editor shortcut
 - [ ] Drag-and-drop the result into other apps
 - [ ] Pin to screen (always-on-top) · WCAG contrast checker
 - [ ] Scrolling capture · nicer export backdrops

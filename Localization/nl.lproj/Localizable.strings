@@ -70,3 +70,11 @@
 "Click to record shortcut" = "Klik om een sneltoets op te nemen";
 "Type shortcut…" = "Druk de sneltoets in…";
 "Clear" = "Wissen";
+
+"Run Kritz in the menu bar" = "Gebruik Kritz in de menubalk";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Het Dock-symbool wordt verborgen. Ga na het kopiëren of bewaren met ‘Toon editor’ terug naar dezelfde opname.";
+"Show Editor shortcut:" = "Sneltoets voor de editor:";
+"Show Editor" = "Toon editor";
+"New Capture" = "Nieuwe opname";
+"Shortcut unavailable. Choose a different key combination." = "Sneltoets niet beschikbaar. Kies een andere toetscombinatie.";
+"Could not change menu-bar mode." = "De menubalkmodus kon niet worden gewijzigd.";

@@ -2,17 +2,31 @@ import AppKit
 import Sparkle
 import UniformTypeIdentifiers
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Kritz keeps a single editor window and reuses it for every capture, so a run of
     /// screenshots doesn't pile up (or need closing) one window at a time.
     private var editor: EditorWindowController?
     private let capture = CaptureController()
     private var updaterController: SPUStandardUpdaterController?   // Sparkle auto-updater
-    private var globalHotKey: GlobalHotKey?
+    private lazy var globalHotKeys = GlobalHotKeys { [weak self] action in
+        switch action {
+        case .newCapture: self?.newScreenshot(nil)
+        case .showEditor: self?.showEditor(nil)
+        }
+    }
+    private var unavailableShortcuts: Set<ShortcutAction> = []
+    private(set) var statusItem: NSStatusItem?
     private var preferencesWC: PreferencesWindowController?
+    private var isCapturing = false
+    private let defaults: UserDefaults
 
     static let timerPresets = [3, 5, 10]
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        super.init()
+    }
 
     /// Sparkle needs a real .app bundle; the bare SwiftPM binary has no Info.plist feed keys.
     private var isBundled: Bool { Bundle.main.bundleURL.pathExtension == "app" }
@@ -25,40 +39,110 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updaterController = SPUStandardUpdaterController(
                 startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
         }
-        registerGlobalHotKey()
-        NSApp.activate(ignoringOtherApps: true)
-        startCapture(after: 0)
+        updateStatusItem()
+        registerGlobalHotKeys()
+        if !defaults.menuBarModeEnabled {
+            NSApp.activate(ignoringOtherApps: true)
+            startCapture(after: 0)
+        }
     }
 
     @objc func checkForUpdates(_ sender: Any?) { updaterController?.updater.checkForUpdates() }
 
-    // MARK: - Global capture hot key
+    // MARK: - Global shortcuts and menu-bar mode
 
-    /// (Re-)registers the system-wide capture shortcut from the stored preference.
-    /// Setting `globalHotKey` to nil first unregisters any previous key, so the new
-    /// RegisterEventHotKey doesn't fail with "already exists".
-    private func registerGlobalHotKey() {
-        globalHotKey = nil
-        guard let shortcut = HotKeyShortcut.stored else { return }
-        globalHotKey = GlobalHotKey(keyCode: UInt32(shortcut.keyCode),
-                                    carbonModifiers: shortcut.carbonModifiers) { [weak self] in
-            self?.newScreenshot(nil)
+    private func registerGlobalHotKeys(suspended: Bool = false) {
+        var bindings: [ShortcutAction: HotKeyShortcut] = [:]
+        if !suspended {
+            bindings[.newCapture] = ShortcutAction.newCapture.shortcut(in: defaults)
+            if defaults.menuBarModeEnabled { bindings[.showEditor] = ShortcutAction.showEditor.shortcut(in: defaults) }
         }
+        unavailableShortcuts = globalHotKeys.setBindings(bindings)
+        preferencesWC?.unavailableShortcuts = unavailableShortcuts
+    }
+
+    private func setMenuBarMode(_ enabled: Bool) {
+        guard NSApp.setActivationPolicy(enabled ? .accessory : .regular) else {
+            let alert = NSAlert()
+            alert.messageText = L("Could not change menu-bar mode.")
+            if let window = preferencesWC?.window { alert.beginSheetModal(for: window) }
+            return
+        }
+        defaults.menuBarModeEnabled = enabled
+        editor?.menuBarModeEnabled = enabled
+        updateStatusItem()
+        registerGlobalHotKeys()
+        showPreferences(nil) // changing activation policy can order the Settings window out
+    }
+
+    private func updateStatusItem() {
+        guard defaults.menuBarModeEnabled else {
+            if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+            statusItem = nil
+            return
+        }
+        guard statusItem == nil else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Kritz")
+        item.button?.toolTip = "Kritz"
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, target: AnyObject) {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = target
+        }
+        add(L("Show Editor"), #selector(showEditor(_:)), target: self)
+        add(L("New Capture"), #selector(newScreenshot(_:)), target: self)
+        add(L("Open Image…"), #selector(openImage(_:)), target: self)
+        menu.addItem(.separator())
+        add(L("Settings…"), #selector(showPreferences(_:)), target: self)
+        add(L("Quit Kritz"), #selector(NSApplication.terminate(_:)), target: NSApp)
+        item.menu = menu
+        statusItem = item
+    }
+
+    @objc func showEditor(_ sender: Any?) {
+        guard !isCapturing, let editor else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        editor.showWindow(sender)
     }
 
     @objc func showPreferences(_ sender: Any?) {
         if preferencesWC == nil {
-            let wc = PreferencesWindowController()
-            wc.onShortcutChange = { [weak self] _ in self?.registerGlobalHotKey() }
+            let wc = PreferencesWindowController(defaults: defaults)
+            wc.unavailableShortcuts = unavailableShortcuts
+            wc.onUpdateHotKeys = { [weak self] in self?.registerGlobalHotKeys(suspended: $0) }
+            wc.onModeChange = { [weak self] in self?.setMenuBarMode($0) }
             preferencesWC = wc
         }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        NSApp.activate(ignoringOtherApps: true)
         preferencesWC?.showWindow(nil)
         preferencesWC?.window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(showEditor(_:)): return editor != nil && !isCapturing
+        case #selector(newScreenshot(_:)), #selector(newScreenshotTimed(_:)), #selector(repeatLastCapture(_:)),
+             #selector(openImage(_:)): return canStartCapture
+        default: return true
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard defaults.menuBarModeEnabled, let editor else { return .terminateNow }
+        if editor.window?.attachedSheet != nil {
+            showEditor(nil)
+            return .terminateCancel
+        }
+        guard editor.hasUnsavedChanges else { return .terminateNow }
+        editor.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        editor.confirmClose { sender.reply(toApplicationShouldTerminate: $0) }
+        return .terminateLater
     }
 
     /// Kritz keeps running with no window after the editor is closed (or a capture is
@@ -68,11 +152,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Kritz (the menu bar changes) while nothing appears on screen.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if flag { return true } // a window (or the capture overlay) is already on screen
-        if let window = editor?.window {
-            if window.isMiniaturized { window.deminiaturize(nil) }
-            editor?.showWindow(nil)
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+        if editor != nil {
+            showEditor(nil)
         } else {
             startCapture(after: 0)
         }
@@ -91,20 +172,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startCapture(after delay: TimeInterval) {
-        guard ensureScreenRecordingPermission() else { return }
         withWindowsHidden { done in capture.capture(delay: delay, completion: done) }
     }
 
     @objc func repeatLastCapture(_ sender: Any?) {
-        guard ensureScreenRecordingPermission() else { return }
         withWindowsHidden { [weak self] done in self?.capture.repeatLast(completion: done) }
+    }
+
+    private var canStartCapture: Bool {
+        !isCapturing && editor?.window?.attachedSheet == nil && NSApp.modalWindow == nil
     }
 
     /// Hides Kritz's window for the duration of a capture so it doesn't cover the shot.
     private func withWindowsHidden(_ work: (@escaping (CaptureResult) -> Void) -> Void) {
+        guard canStartCapture, ensureScreenRecordingPermission() else { return }
+        isCapturing = true
         let wasVisible = editor?.window?.isVisible == true
-        if wasVisible { editor?.window?.orderOut(nil) }
+        if wasVisible || NSApp.isHidden { editor?.window?.orderOut(nil) }
+        if NSApp.isHidden { NSApp.unhide(nil) }
         work { [weak self] result in
+            self?.isCapturing = false
             if wasVisible { self?.editor?.window?.orderFront(nil) }
             self?.handleCaptured(result)
         }
@@ -126,13 +213,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows `image` in the editor, reusing the one open window (prompting to save any
     /// unsaved work first) or creating it. Shared by screen captures and File ▸ Open.
-    private func present(image: NSImage) {
+    func present(image: NSImage) {
         if let editor {
             // Reuse the open window; it prompts to save unsaved work before replacing.
             editor.showWindow(nil)
             editor.loadCapture(image)
         } else {
             let editor = EditorWindowController(image: image)
+            editor.menuBarModeEnabled = defaults.menuBarModeEnabled
             editor.onClose = { [weak self] _ in self?.editor = nil }
             self.editor = editor
             editor.showWindow(nil)
@@ -148,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.image]
         panel.prompt = L("Open")
+        if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate(ignoringOtherApps: true)
         let load: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard let self, response == .OK, let url = panel.url else { return }
@@ -194,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.informativeText = L("To capture your screen, enable Kritz under System Settings → Privacy & Security → Screen Recording, then try again.")
         alert.addButton(withTitle: L("Open System Settings"))
         alert.addButton(withTitle: L("Cancel"))
+        if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate(ignoringOtherApps: true)
         if alert.runModal() == .alertFirstButtonReturn,
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {

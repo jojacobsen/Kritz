@@ -70,3 +70,11 @@
 "Click to record shortcut" = "클릭하여 단축키 기록";
 "Type shortcut…" = "단축키를 누르십시오…";
 "Clear" = "지우기";
+
+"Run Kritz in the menu bar" = "메뉴 막대에서 Kritz 실행";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Dock 아이콘이 숨겨집니다. 복사하거나 저장한 후 ‘편집기 보기’를 선택하면 같은 캡처로 돌아갑니다.";
+"Show Editor shortcut:" = "편집기 보기 단축키:";
+"Show Editor" = "편집기 보기";
+"New Capture" = "새 캡처";
+"Shortcut unavailable. Choose a different key combination." = "사용할 수 없는 단축키입니다. 다른 키 조합을 선택하세요.";
+"Could not change menu-bar mode." = "메뉴 막대 모드를 변경할 수 없습니다.";

@@ -78,3 +78,11 @@
 "Click to record shortcut" = "Zum Aufnehmen klicken";
 "Type shortcut…" = "Shortcut drücken…";
 "Clear" = "Löschen";
+
+"Run Kritz in the menu bar" = "Kritz in der Menüleiste ausführen";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "Das Dock-Symbol wird ausgeblendet. Nach dem Kopieren oder Sichern führt „Editor einblenden“ zurück zur selben Aufnahme.";
+"Show Editor shortcut:" = "Kurzbefehl für den Editor:";
+"Show Editor" = "Editor einblenden";
+"New Capture" = "Neue Aufnahme";
+"Shortcut unavailable. Choose a different key combination." = "Kurzbefehl nicht verfügbar. Wähle eine andere Tastenkombination.";
+"Could not change menu-bar mode." = "Der Menüleistenmodus konnte nicht geändert werden.";

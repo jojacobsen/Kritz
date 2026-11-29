@@ -28,7 +28,7 @@ final class CanvasView: NSView {
 
     /// True while the screenshot has unsaved work. A fresh capture starts dirty
     /// (it exists only in the window); it is set again on every edit and cleared
-    /// after the image is saved to disk or copied to the clipboard.
+    /// after a save (or a clipboard copy in regular Dock mode).
     var isDirty = true
 
     /// Called after the canvas dimensions change (crop or auto-grow), so the window re-fits.
@@ -570,6 +570,7 @@ final class CanvasView: NSView {
     }
 
     private func apply(_ state: CanvasState) {
+        isDirty = true
         let sizeChanged = pixelSize != state.pixelSize
         image = state.image
         imagePixelSize = state.imagePixelSize
@@ -886,14 +887,6 @@ final class CanvasView: NSView {
     }
 
     // MARK: - Clipboard
-
-    @objc func copy(_ sender: Any?) {
-        guard let flat = exportImage() else { return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.writeObjects([flat])
-        isDirty = false
-    }
 
     @objc func paste(_ sender: Any?) {
         guard let image = NSImage(pasteboard: .general) else { return }

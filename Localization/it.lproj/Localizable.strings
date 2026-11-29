@@ -70,3 +70,11 @@
 "Click to record shortcut" = "Fai clic per registrare la scorciatoia";
 "Type shortcut…" = "Premi la scorciatoia…";
 "Clear" = "Cancella";
+
+"Run Kritz in the menu bar" = "Esegui Kritz nella barra dei menu";
+"The Dock icon is hidden. After copying or saving, use Show Editor to return to the same capture." = "L’icona del Dock viene nascosta. Dopo aver copiato o salvato, usa «Mostra editor» per tornare alla stessa cattura.";
+"Show Editor shortcut:" = "Scorciatoia per mostrare l’editor:";
+"Show Editor" = "Mostra editor";
+"New Capture" = "Nuova cattura";
+"Shortcut unavailable. Choose a different key combination." = "Scorciatoia non disponibile. Scegli un’altra combinazione di tasti.";
+"Could not change menu-bar mode." = "Impossibile cambiare la modalità barra dei menu.";

@@ -51,6 +51,9 @@ final class MenuBarModeTests: XCTestCase {
         XCTAssertTrue(app.setActivationPolicy(.accessory))
         defer { app.setActivationPolicy(oldPolicy) }
         let delegate = AppDelegate(defaults: defaults, preflightScreenAccess: { true })
+        delegate.showPreferences(nil)
+        let settings = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is PreferencesWindowController })
+        defer { settings.close() }
         var finishPanel: ((URL?) -> Void)?
         delegate.present(image: image()) {
             EditorWindowController(image: $0, writePNG: board.replaceWithPNG, chooseSaveURL: { _, reply in finishPanel = reply })
@@ -70,6 +73,7 @@ final class MenuBarModeTests: XCTestCase {
             XCTAssertTrue(window.performKeyEquivalent(with: event))
         }
 
+        XCTAssertTrue(settings.isVisible)
         try press("C", kVK_ANSI_C, modifiers: [.shift, .command])
         let items = try XCTUnwrap(board.pasteboardItems)
         XCTAssertEqual(items.count, 1)
@@ -80,6 +84,7 @@ final class MenuBarModeTests: XCTestCase {
         try assertHasRedStroke(png)
         XCTAssertNotNil(NSImage(pasteboard: board))
         XCTAssertFalse(window.isVisible)
+        XCTAssertTrue(app.isHidden, "Copy should hide Kritz even with Settings open")
         XCTAssertEqual(app.activationPolicy(), .accessory)
         XCTAssertTrue(editor.hasUnsavedChanges)
 
@@ -91,9 +96,13 @@ final class MenuBarModeTests: XCTestCase {
         editor.redo(nil)
         XCTAssertEqual(canvas.annotations.count, 1)
 
+        delegate.showPreferences(nil)
+        delegate.showEditor(nil)
+        XCTAssertTrue(settings.isVisible)
         try press("s", kVK_ANSI_S, modifiers: .command)
         try XCTUnwrap(finishPanel)(nil) // Cancel
         XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(settings.isVisible)
         XCTAssertEqual(app.activationPolicy(), .regular)
         XCTAssertTrue(editor.hasUnsavedChanges)
         finishPanel = nil
@@ -102,6 +111,7 @@ final class MenuBarModeTests: XCTestCase {
         try XCTUnwrap(finishPanel)(url)
         try assertHasRedStroke(Data(contentsOf: url))
         XCTAssertFalse(window.isVisible)
+        XCTAssertTrue(app.isHidden, "Save should hide Kritz even with Settings open")
         XCTAssertEqual(app.activationPolicy(), .accessory)
         XCTAssertFalse(editor.hasUnsavedChanges)
 
@@ -112,6 +122,61 @@ final class MenuBarModeTests: XCTestCase {
         editor.undo(nil)
         XCTAssertTrue(canvas.annotations.isEmpty)
         XCTAssertTrue(editor.hasUnsavedChanges)
+    }
+
+    func testLeavingMenuBarModeRestoresCopiedEditorAndCancelQuitPreservesEdits() throws {
+        let app = NSApplication.shared
+        let oldPolicy = app.activationPolicy()
+        defer { app.setActivationPolicy(oldPolicy) }
+        let suite = "KritzTests.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.menuBarModeEnabled = true
+        for action in ShortcutAction.allCases { action.store(nil, in: defaults) }
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let delegate = AppDelegate(defaults: defaults, preflightScreenAccess: { true })
+        delegate.present(image: image()) {
+            EditorWindowController(image: $0, writePNG: board.replaceWithPNG, chooseSaveURL: { window, reply in
+                window.beginSheet(NSPanel()) { _ in reply(nil) }
+            })
+        }
+        let window = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is EditorWindowController })
+        defer { window.close() }
+        let editor = try XCTUnwrap(window.windowController as? EditorWindowController)
+        let canvas = try XCTUnwrap(window.firstResponder as? CanvasView)
+        try annotate(canvas, in: window)
+        editor.copyImage(nil)
+        XCTAssertFalse(window.isVisible)
+
+        delegate.showPreferences(nil)
+        let settings = try XCTUnwrap(app.windows.first { $0.isVisible && $0.windowController is PreferencesWindowController })
+        defer { settings.close() }
+        let stack = try XCTUnwrap(settings.contentView as? NSStackView)
+        let toggle = try XCTUnwrap(stack.arrangedSubviews.compactMap { $0 as? NSButton }.first)
+        toggle.performClick(nil)
+        XCTAssertFalse(defaults.menuBarModeEnabled)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(editor.hasUnsavedChanges)
+
+        let cancelled = expectation(description: "Cancel declines termination")
+        let decision = delegate.terminationDecision { terminate in
+            XCTAssertFalse(terminate)
+            cancelled.fulfill()
+        }
+        XCTAssertEqual(decision, .terminateLater)
+        let confirmation = try XCTUnwrap(window.attachedSheet)
+        window.endSheet(confirmation, returnCode: .alertSecondButtonReturn)
+        wait(for: [cancelled], timeout: 3)
+        XCTAssertTrue(window.isVisible)
+        XCTAssertTrue(editor.hasUnsavedChanges)
+        XCTAssertEqual(canvas.annotations.count, 1)
+
+        editor.saveDocument(nil)
+        let saveSheet = try XCTUnwrap(window.attachedSheet)
+        XCTAssertEqual(delegate.applicationShouldTerminate(app), .terminateCancel)
+        XCTAssertTrue(window.attachedSheet === saveSheet)
+        window.endSheet(saveSheet, returnCode: .cancel)
     }
 
     func testFailedPNGExportLeavesExistingClipboardUntouched() throws {
@@ -242,11 +307,13 @@ final class MenuBarModeTests: XCTestCase {
         window.performMiniaturize(nil)
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(app.activationPolicy(), .accessory)
+        XCTAssertTrue(settings.isVisible)
         delegate.showEditor(nil)
         XCTAssertEqual(app.activationPolicy(), .regular)
         window.performClose(nil)
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(app.activationPolicy(), .accessory)
+        XCTAssertTrue(settings.isVisible)
         XCTAssertTrue(delegate.statusItem === statusItem)
         menu.update()
         XCTAssertTrue(show.isEnabled)

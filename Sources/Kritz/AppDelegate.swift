@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         editor?.menuBarModeEnabled = enabled
         updateStatusItem()
         registerGlobalHotKeys()
+        if !enabled && !editorIsVisible { showEditor(nil) }
         showPreferences(nil) // changing activation policy can order the Settings window out
     }
 
@@ -200,7 +201,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard defaults.menuBarModeEnabled, let editor else { return .terminateNow }
+        terminationDecision(reply: sender.reply(toApplicationShouldTerminate:))
+    }
+
+    func terminationDecision(reply: @escaping (Bool) -> Void) -> NSApplication.TerminateReply {
+        guard let editor else { return .terminateNow }
         if editor.window?.attachedSheet != nil {
             showEditor(nil)
             return .terminateCancel
@@ -208,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard editor.hasUnsavedChanges else { return .terminateNow }
         editor.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
-        editor.confirmClose { sender.reply(toApplicationShouldTerminate: $0) }
+        editor.confirmClose(reply)
         return .terminateLater
     }
 

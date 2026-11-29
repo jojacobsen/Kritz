@@ -70,11 +70,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @discardableResult
-    fileprivate func hideInMenuBarMode() -> Bool {
+    fileprivate func hideInMenuBarMode(afterExport: Bool = false) -> Bool {
         guard menuBarModeEnabled, window != nil else { return false }
         hideWindow()
-        if NSApp.isActive && !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeKey }) {
-            NSApp.hide(nil) // give focus back so the copied image can be pasted immediately
+        if afterExport || (NSApp.isActive && !NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeKey })) {
+            NSApp.hide(nil)
         }
         return true
     }
@@ -614,7 +614,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         guard let png = canvas.exportPNGData(), writePNG(png) else { presentExportError(); return }
         // In menu-bar mode a clipboard copy isn't a saved file. A subsequent New
         // Capture must still ask before replacing unsaved, editable annotations.
-        if !hideInMenuBarMode() { canvas.isDirty = false }
+        if !hideInMenuBarMode(afterExport: true) { canvas.isDirty = false }
     }
 
     @objc func printDocument(_ sender: Any?) {
@@ -675,7 +675,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func saveDocument(_ sender: Any?) {
         save { [weak self] written in
-            if written { self?.hideInMenuBarMode() }
+            if written { self?.hideInMenuBarMode(afterExport: true) }
         }
     }
 

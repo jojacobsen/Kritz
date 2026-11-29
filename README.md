@@ -100,11 +100,20 @@ Ad-hoc signing means macOS may require a new grant after the executable changes.
 
 Open **Kritz → Settings…** (`⌘,`) and select **Run Kritz in the menu bar**. The camera icon stays by the clock, even while you edit. Kritz starts without a Dock icon; taking a capture, opening an image, or choosing **Show Editor** adds the Dock icon while the editor is visible. Hiding the editor returns Kritz to the menu bar alone. Settings by itself doesn't add a Dock icon.
 
-**Copy Image** hides the editor after the clipboard write succeeds. **Save** (`⌘S`) hides it after the file is written; canceling the save sheet or encountering an error leaves it open. **Show Editor** brings back the same canvas, annotations, and undo history. Closing or minimizing the editor also hides it without discarding it. A clipboard copy alone doesn't count as a saved file in this mode: Kritz asks before replacing unsaved work or quitting.
+**Copy Image** and **Save** (`⌘S`) return you to your previous app after the clipboard or file write succeeds, even if Kritz Settings is open. Canceling the save sheet or encountering an error leaves the editor open. **Show Editor** brings back the same canvas, annotations, and undo history. Closing or minimizing the editor hides it without discarding it. A clipboard copy alone doesn't count as a saved file in this mode: Kritz asks before replacing unsaved work or quitting.
 
 Kritz puts PNG image data on the clipboard, not a file. A receiving app can convert it to another format, including TIFF. Use **Save** when you need a `.png` file.
 
-Both global shortcuts can be changed or cleared in Settings. **Settings…** and **Quit Kritz** are also in the camera menu. Turn the option off to return to the normal Dock and editor behavior.
+Both global shortcuts can be changed or cleared in Settings. **Settings…** and **Quit Kritz** are also in the camera menu. Turning the option off restores the Dock icon and shows any hidden editor with its unsaved edits intact.
+
+### Manual release smoke test (macOS 26 and 27)
+
+**This test captures your screen and replaces the system clipboard.** Run it only if that's OK, on a display with no private content. Save your work and quit any other copy of Kritz before opening the candidate so the single-instance lock doesn't redirect the test.
+
+1. **Check permission separately on each OS.** The automated tests simulate Screen Recording responses. If access already works, record “already granted”; don't reset it to force a prompt. If testing a real denial, choose **Request Screen Recording…** in Kritz Settings, deny it, then retry capture: it should return to Settings without another system request. Grant access only when ready, and reopen the same candidate if macOS asks.
+2. Enable **Run Kritz in the menu bar**. Note your configured **New Capture** and **Show Editor** shortcuts and leave Settings open. Open the [offline paste check](Tests/Fixtures/paste-smoke.html) from disk in a browser. Choose **Arm paste check**.
+3. Use **New Capture** to select the page's A/B box, draw an arrow from A to B, and choose **Copy Image**. Immediately press `⌘V` **without clicking the browser or switching apps**. Expect Kritz and Settings to hide, the page to log focus loss and return, and the pasted preview to show your arrow. Record the browser-reported image type (the browser may convert PNG). A click back or `⌘Tab` invalidates the focus check, even if the image pastes.
+4. Use **Show Editor** and check the same arrow is editable. Press `⌘S`, cancel, and confirm the editor stays visible with the arrow intact. Press `⌘S` again and save to a disposable `.png`. Kritz should hide, its camera icon should remain by the clock, and the saved image should contain the arrow.
 
 ### Shortcuts
 

@@ -61,6 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let editor else { return .terminateNow }
+        let decision = editor.requestClose(reply: sender.reply(toApplicationShouldTerminate:))
+        if decision == .terminateLater { show(editor) }
+        return decision
+    }
+
     /// Kritz keeps running with no window after the editor is closed (or a capture is
     /// cancelled). Re-opening it — Dock icon, Spotlight, or `open` — must then do
     /// something visible: bring back the editor window if one exists, otherwise start a
@@ -91,58 +98,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startCapture(after delay: TimeInterval) {
-        guard ensureScreenRecordingPermission() else { return }
         withWindowsHidden { done in capture.capture(delay: delay, completion: done) }
     }
 
     @objc func repeatLastCapture(_ sender: Any?) {
-        guard ensureScreenRecordingPermission() else { return }
         withWindowsHidden { [weak self] done in self?.capture.repeatLast(completion: done) }
+    }
+
+    private var canStartDocumentAction: Bool {
+        editor?.hasPendingDocumentDecision != true && NSApp.modalWindow == nil
     }
 
     /// Hides Kritz's window for the duration of a capture so it doesn't cover the shot.
     private func withWindowsHidden(_ work: (@escaping (CaptureResult) -> Void) -> Void) {
+        guard canStartDocumentAction, ensureScreenRecordingPermission() else { return }
         let wasVisible = editor?.window?.isVisible == true
         if wasVisible { editor?.window?.orderOut(nil) }
         work { [weak self] result in
-            if wasVisible { self?.editor?.window?.orderFront(nil) }
-            self?.handleCaptured(result)
+            guard let self else { return }
+            if wasVisible { editor?.window?.orderFront(nil) }
+            if let editor = loadCapture(result, onFailure: presentCaptureError) { show(editor) }
         }
     }
 
-    private func handleCaptured(_ result: CaptureResult) {
-        let image: NSImage
+    func loadCapture(_ result: CaptureResult, onFailure: (String?) -> Void) -> EditorWindowController? {
         switch result {
         case .cancelled:
-            return
+            return nil
         case .failed(let reason):
-            presentCaptureError(reason)
-            return
-        case .image(let captured):
-            image = captured
+            onFailure(reason)
+            return nil
+        case .image(let image, let capturedAt):
+            // A timed capture can finish after a sheet has opened.
+            guard canStartDocumentAction else { return nil }
+            return loadEditor(image: image, capturedAt: capturedAt)
         }
-        present(image: image)
     }
 
-    /// Shows `image` in the editor, reusing the one open window (prompting to save any
-    /// unsaved work first) or creating it. Shared by screen captures and File ▸ Open.
-    private func present(image: NSImage) {
-        if let editor {
-            // Reuse the open window; it prompts to save unsaved work before replacing.
-            editor.showWindow(nil)
-            editor.loadCapture(image)
-        } else {
-            let editor = EditorWindowController(image: image)
-            editor.onClose = { [weak self] _ in self?.editor = nil }
-            self.editor = editor
-            editor.showWindow(nil)
-        }
+    private func show(_ editor: EditorWindowController) {
+        editor.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func loadEditor(image: NSImage, capturedAt: ContinuousClock.Instant?) -> EditorWindowController {
+        if let editor {
+            editor.loadImage(image, capturedAt: capturedAt)
+            return editor
+        }
+        let editor = EditorWindowController(image: image, capturedAt: capturedAt)
+        editor.onClose = { [weak self] _ in self?.editor = nil }
+        self.editor = editor
+        return editor
     }
 
     // MARK: - Open an existing image
 
     @objc func openImage(_ sender: Any?) {
+        guard canStartDocumentAction else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -155,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.presentOpenError()
                 return
             }
-            self.present(image: image)
+            self.show(self.loadEditor(image: image, capturedAt: nil))
         }
         // Sheet it on the editor window when one is open; otherwise a free-standing panel.
         if let window = editor?.window, window.isVisible {

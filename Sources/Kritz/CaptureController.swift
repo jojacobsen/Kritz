@@ -4,7 +4,7 @@ import AppKit
 /// selection overlay) from a genuine failure, so the app only shows an error in
 /// the latter case.
 enum CaptureResult {
-    case image(NSImage)
+    case image(NSImage, capturedAt: ContinuousClock.Instant)
     case cancelled
     case failed(String?)   // optional human-readable reason
 }
@@ -81,10 +81,12 @@ final class CaptureController {
             // No -x: let screencapture play the native shutter sound on capture.
             process.arguments = displayArgs + [tmpURL.path] // full target display
 
-            process.terminationHandler = { _ in
+            process.terminationHandler = { finished in
+                let capturedAt = ContinuousClock.now
                 DispatchQueue.main.async {
                     defer { try? FileManager.default.removeItem(at: tmpURL) }
-                    guard let full = NSImage(contentsOf: tmpURL),
+                    guard finished.terminationReason == .exit, finished.terminationStatus == 0,
+                          let full = NSImage(contentsOf: tmpURL),
                           let cg = full.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
                         completion(.failed(nil)); return
                     }
@@ -98,7 +100,7 @@ final class CaptureController {
                         completion(.failed(nil)); return
                     }
                     let size = NSSize(width: px.width / scale, height: px.height / scale)
-                    completion(.image(NSImage(cgImage: cropped, size: size)))
+                    completion(.image(NSImage(cgImage: cropped, size: size), capturedAt: capturedAt))
                 }
             }
 

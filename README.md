@@ -31,6 +31,7 @@ No cloud. No login. No subscription. Capture → mark up → copy or save. Done.
 
 - **Own crosshair capture overlay**: dims the screen, shows live dimensions, `Esc` cancels. Kritz moves itself out of the way so it never covers your shot.
 - **Timed capture**: draw the region first, then a visible countdown runs (time to open a menu, hover a tooltip, and so on) with a tick sound, then it fires.
+- **Reusing the editor**: if the current screenshot is more than 60 seconds old, taking another screenshot, closing the editor, or quitting discards it and any unsaved annotations without asking. Nothing expires while you edit or wait. Opening a file over unsaved work still prompts, and edits to images opened from disk never time out.
 - **Annotate**: arrow, text, rectangle, ellipse, highlighter, and a freehand-friendly toolset.
 - **Select tool**: click a placed element to **move and resize** it (arrows get start/end handles), `⌫` deletes.
 - **Copy & paste**: `⌘C` copies the result; `⌘V` pastes an image from the clipboard as a movable element.

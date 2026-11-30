@@ -10,6 +10,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     var onClose: ((EditorWindowController) -> Void)?
 
     private let canvas: CanvasView
+    private var retainedCaptureTime: ContinuousClock.Instant?
+    private var documentDecisionPending = false
+    typealias ChooseSaveURL = (NSWindow, @escaping (URL?) -> Void) -> Void
+    private let chooseSaveURL: ChooseSaveURL
     private let scrollView = NSScrollView()
     private var toolButtons: [NSButton] = []
     private let lineWidths: [CGFloat] = [2, 4, 8, 14]
@@ -24,8 +28,10 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     private let statusBarHeight: CGFloat = 26
     private let topBarHeight: CGFloat = 48
 
-    init(image: NSImage) {
+    init(image: NSImage, capturedAt: ContinuousClock.Instant?, chooseSaveURL: ChooseSaveURL? = nil) {
         canvas = CanvasView(image: image)
+        retainedCaptureTime = capturedAt
+        self.chooseSaveURL = chooseSaveURL ?? EditorWindowController.presentSavePanel
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 720),
@@ -606,37 +612,32 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: - Reusing one window across captures
 
-    /// Loads a freshly captured screenshot into this existing window instead of opening
-    /// another one. If the current screenshot still has unsaved work, the user is asked
-    /// whether to save it, replace it, or cancel (keeping the current screenshot and
-    /// discarding the new capture).
-    func loadCapture(_ image: NSImage) {
+    var hasPendingDocumentDecision: Bool { documentDecisionPending || window?.attachedSheet != nil }
+
+    /// A missing time on either side means a file was opened, so age cannot override unsaved edits.
+    private func needsSavePrompt(at discardTime: ContinuousClock.Instant?) -> Bool {
+        if let retainedCaptureTime, let discardTime, retainedCaptureTime.duration(to: discardTime) > .seconds(60) {
+            return false
+        }
         canvas.commitTextEditing()
-        canvas.cancelCrop()
-        guard canvas.isDirty, let window else {
-            replaceImage(with: image)
+        return canvas.isDirty
+    }
+
+    func loadImage(_ image: NSImage, capturedAt: ContinuousClock.Instant?) {
+        guard !documentDecisionPending, let window else { return }
+        guard needsSavePrompt(at: capturedAt) else {
+            replaceImage(with: image, capturedAt: capturedAt)
             return
         }
-        let alert = NSAlert()
-        alert.messageText = L("Save the current screenshot?")
-        alert.informativeText = L("If you don't save it, the new screenshot will replace it.")
-        alert.addButton(withTitle: L("Save"))       // first = default (rightmost)
-        alert.addButton(withTitle: L("Cancel"))     // Esc
-        alert.addButton(withTitle: L("Replace"))    // leftmost
-        alert.beginSheetModal(for: window) { [weak self] response in
-            guard let self else { return }
-            switch response {
-            case .alertFirstButtonReturn: // Save the current one, then load the new capture
-                self.save { ok in if ok { self.replaceImage(with: image) } }
-            case .alertThirdButtonReturn: // Replace: discard the current screenshot
-                self.replaceImage(with: image)
-            default:
-                break // Cancel: keep the current screenshot, drop the new capture
-            }
+        confirmDiscard(in: window, question: L("Save the current screenshot?"),
+                       detail: L("If you don't save it, the new screenshot will replace it."),
+                       discardTitle: L("Replace")) { [weak self] discard in
+            if discard { self?.replaceImage(with: image, capturedAt: capturedAt) }
         }
     }
 
-    private func replaceImage(with image: NSImage) {
+    private func replaceImage(with image: NSImage, capturedAt: ContinuousClock.Instant?) {
+        retainedCaptureTime = capturedAt
         canvas.loadImage(image)
         canvas.clearSelection()
         window?.makeFirstResponder(canvas)
@@ -645,18 +646,27 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     @objc func saveDocument(_ sender: Any?) { save() }
 
-    /// Presents the save sheet. Calls `completion(true)` once the file is written.
-    private func save(completion: ((Bool) -> Void)? = nil) {
-        guard let window else { completion?(false); return }
+    private static func presentSavePanel(for window: NSWindow, reply: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png, .jpeg]
         panel.nameFieldStringValue = "\(L("Screenshot")).png"
         panel.canCreateDirectories = true
-        panel.beginSheetModal(for: window) { [weak self] response in
-            guard let self, response == .OK, let url = panel.url else { completion?(false); return }
+        panel.beginSheetModal(for: window) { response in reply(response == .OK ? panel.url : nil) }
+    }
+
+    /// Presents the save sheet. Calls `completion(true)` once the file is written.
+    private func save(completion: ((Bool) -> Void)? = nil) {
+        guard let window, !documentDecisionPending else { completion?(false); return }
+        documentDecisionPending = true
+        chooseSaveURL(window) { [weak self] url in
+            var ok = false
+            defer {
+                self?.documentDecisionPending = false
+                completion?(ok)
+            }
+            guard let self, let url else { return }
             let ext = url.pathExtension.lowercased()
             let data = (ext == "jpg" || ext == "jpeg") ? canvas.exportJPEGData() : canvas.exportPNGData()
-            var ok = false
             var writeError: Error?
             if let data {
                 do { try data.write(to: url); ok = true } catch { writeError = error }
@@ -666,7 +676,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             } else {
                 presentSaveError(writeError)
             }
-            completion?(ok)
         }
     }
 
@@ -717,31 +726,42 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     // MARK: - NSWindowDelegate
 
-    private var forceClose = false
-
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if forceClose || !canvas.isDirty { return true }
+        requestClose { [weak self] discard in
+            if discard { self?.window?.close() }
+        } == .terminateNow
+    }
+
+    func requestClose(at time: ContinuousClock.Instant = .now,
+                      reply: @escaping (Bool) -> Void) -> NSApplication.TerminateReply {
+        guard !hasPendingDocumentDecision, NSApp.modalWindow == nil, let window else { return .terminateCancel }
+        guard needsSavePrompt(at: time) else { return .terminateNow }
+        confirmDiscard(in: window, question: L("Save this screenshot before closing?"),
+                       detail: L("If you don't save it, it will be lost."),
+                       discardTitle: L("Don't Save"), completion: reply)
+        return .terminateLater
+    }
+
+    private func confirmDiscard(in window: NSWindow, question: String, detail: String, discardTitle: String,
+                                completion: @escaping (Bool) -> Void) {
         let alert = NSAlert()
-        alert.messageText = L("Save this screenshot before closing?")
-        alert.informativeText = L("If you don't save it, it will be lost.")
+        alert.messageText = question
+        alert.informativeText = detail
         alert.addButton(withTitle: L("Save"))         // first = default (rightmost)
         alert.addButton(withTitle: L("Cancel"))       // Esc
-        alert.addButton(withTitle: L("Don't Save"))   // leftmost
-        alert.beginSheetModal(for: sender) { [weak self] response in
-            guard let self else { return }
+        alert.addButton(withTitle: discardTitle)
+        // A sheet may detach before AppKit delivers the answer. Keep the decision
+        // pending until then, even if the capture crosses the cutoff in the meantime.
+        documentDecisionPending = true
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self else { completion(false); return }
+            documentDecisionPending = false
             switch response {
-            case .alertFirstButtonReturn: // Save
-                self.save { ok in
-                    if ok { self.forceClose = true; self.window?.close() }
-                }
-            case .alertThirdButtonReturn: // Don't Save
-                self.forceClose = true
-                self.window?.close()
-            default:
-                break // Cancel: keep the window open
+            case .alertFirstButtonReturn: save(completion: completion)
+            case .alertThirdButtonReturn: completion(true)
+            default: completion(false)
             }
         }
-        return false
     }
 
     func windowWillClose(_ notification: Notification) {

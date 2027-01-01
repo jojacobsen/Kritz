@@ -4,6 +4,22 @@
         <title>Kritz</title>
         <!-- Populated by release.sh (generate_appcast). Empty until the first Sparkle release. -->
         <item>
+            <title>0.2.2</title>
+            <pubDate>Fri, 01 Jan 2027 12:14:11 +0100</pubDate>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>0.2.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz-0.2.2.dmg" length="1628784" type="application/octet-stream" sparkle:edSignature="lFRuUv1hKjRsr7EQy+/WhlnBZHe7Vd2svg93KyXHvZKlihhKUwmVhOE5OXCZl4iCtsSEuo97UkIcfMEEKDVqBw=="/>
+            <sparkle:deltas>
+                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz12-11.delta" sparkle:deltaFrom="11" length="79734" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="FN6Ep6ZYEMPsItLE79R1pWRurZ9LydiC/72Sn6GgaMvK8zoILJRSXcTOdQ66Ci3id0tYw5wgFVW08XmIBG1wCA=="/>
+                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz12-10.delta" sparkle:deltaFrom="10" length="80538" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="H2iDpfNaYvwQUVsvSg/uHe2vZB1qplBVMiZEtYFLvolrj7WmdNOp+43fVDJZ4SEUzpyci/0R/eiWl60z55IDBA=="/>
+                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz12-9.delta" sparkle:deltaFrom="9" length="102550" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="VFXgGiZvhKcVFumzIV2WDjUxGMIvpEJukTD98xZvh9ERpXuk3/JQZBICE/XCuWfdN5tfoCvFgHd8fVjV/n7bBw=="/>
+                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz12-8.delta" sparkle:deltaFrom="8" length="102918" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="1YOdyvVlvUfw+ftSUlKvhXGWmnIet8HE+2HBzgWxnL8Od0ZPJBPfUr6Veh8HgUuplZJN7hvEnukg/HhIxnEeDQ=="/>
+                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz12-7.delta" sparkle:deltaFrom="7" length="104046" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="4Ghyypm5VWFSD6u6FwfkYJPNTINNC0I6EgGxLMllVa9pD+8h/HvRZtDl7kYE+fCxBagWuIqOPk95hIsChIORCg=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
             <title>0.2.1</title>
             <pubDate>Mon, 09 Nov 2026 09:02:35 +0100</pubDate>
             <sparkle:version>11</sparkle:version>
@@ -32,20 +48,6 @@
                 <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz10-8.delta" sparkle:deltaFrom="8" length="64714" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="fdLgTCsaY6ovBZKAlkN47TpngC5mQJCCWaRZqL7mgOTloCGjg/2X3TDYrLgfYZtvH3DQgB5hhMZRyEEvY0lHBw=="/>
                 <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz10-7.delta" sparkle:deltaFrom="7" length="66026" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="afntDTfZSe3Fyu/qGw6Zb9Lyf76M/WHXfn+NLf/7drsA8hNSOsduoRNuqVKnWWOnKrYIlQDbt3lFHU9Gm9lLBg=="/>
                 <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz10-6.delta" sparkle:deltaFrom="6" length="72306" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="jRtXaOlxGJs11xVA1SiXdJxGb4k1KCsj06j5yVdZPLsfsGSloe1FOeCVTunjrYzx0SRNxnAYgp43f11zulE/CA=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>0.1.8</title>
-            <pubDate>Fri, 06 Nov 2026 16:28:12 +0100</pubDate>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>0.1.8</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz-0.1.8.dmg" length="1620889" type="application/octet-stream" sparkle:edSignature="vX5okRzLRPGNqSJr5pnlbJbKczo+ljR5o9An4D1MDFa4oR1cqlxc21hfO0TdXudQHY4mYu4oPTR6XvVNU8ZICA=="/>
-            <sparkle:deltas>
-                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz9-8.delta" sparkle:deltaFrom="8" length="22506" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ofJ9Fcl/bv7BA4oiqMs4ebyIqrP9naeQlgdC9oYkGfR+9H/Gvo9P98vWDjx//q3yC+1PucR20FeVuPvveVV6AQ=="/>
-                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz9-7.delta" sparkle:deltaFrom="7" length="42530" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="POu52P5JTThsWowmTPRWiGCA6wL6gE9NtsJ7JDBETg3tZAI/GQLcLAsctdECE/50ELK1IwFsLn9Fe6UkoY9NDw=="/>
-                <enclosure url="https://github.com/jojacobsen/Kritz/releases/download/appcast/Kritz9-6.delta" sparkle:deltaFrom="6" length="51274" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="976432" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="HN5Tnqm6PXrTqkYGAGr79aFsqBAnD9w9/9vpXBROv76fud3+i2V4tayDi1jEZAe19yMHbOeU4suYluldg2uJBw=="/>
             </sparkle:deltas>
         </item>
     </channel>

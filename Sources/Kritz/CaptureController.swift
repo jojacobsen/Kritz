@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 
 /// Outcome of a capture attempt. Distinguishes a user cancel (press Esc on the
 /// selection overlay) from a genuine failure, so the app only shows an error in
@@ -14,8 +15,7 @@ enum CaptureResult {
 ///   2. If a delay is set, run a visible countdown (so the user can set up the scene,
 ///      e.g. open a menu). This is why the timer works the way you'd expect:
 ///      pick the box first, *then* the timer runs, *then* it captures.
-///   3. Grab the whole display with `screencapture` and crop to the chosen region.
-///      Cropping in our own coordinate space avoids screencapture's `-R` ambiguities.
+///   3. Grab just that region of the display in-process with ScreenCaptureKit.
 final class CaptureController {
 
     private var selection: SelectionOverlay?
@@ -52,60 +52,73 @@ final class CaptureController {
         } ?? NSScreen.main
     }
 
-    /// `screencapture -D` index for a screen (1 = main, 2 = secondary …). Mapped via the
-    /// active display list, whose first entry is the main display — matching `-D`'s numbering.
-    private func displayNumber(for screen: NSScreen) -> Int? {
-        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
-        else { return nil }
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return nil }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return nil }
-        return ids.firstIndex(of: id).map { $0 + 1 }
-    }
-
     private func grab(globalRect: CGRect, completion: @escaping (CaptureResult) -> Void) {
-        guard let screen = screen(for: globalRect) else { completion(.failed(nil)); return }
+        guard let screen = screen(for: globalRect),
+              let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")]
+                as? CGDirectDisplayID
+        else { completion(.failed(nil)); return }
         let scale = screen.backingScaleFactor
-        let screenHeight = screen.frame.height
-        // Region relative to the target screen's own bottom-left origin.
-        let rect = globalRect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
-        let displayArgs = displayNumber(for: screen).map { ["-D", "\($0)"] } ?? []
-        let tmpURL = URL(fileURLWithPath: NSTemporaryDirectory())
-            .appendingPathComponent("kritz-\(UUID().uuidString).png")
+        // Region relative to the target screen, clamped to it, flipped to the top-left
+        // origin ScreenCaptureKit's `sourceRect` uses (display points).
+        let local = globalRect.intersection(screen.frame)
+            .offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+        guard local.width >= 1, local.height >= 1 else { completion(.failed(nil)); return }
+        let sourceRect = CGRect(x: local.minX, y: screen.frame.height - local.maxY,
+                                width: local.width, height: local.height)
 
-        // Small delay so any overlay is gone from the compositor before the grab.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            // No -x: let screencapture play the native shutter sound on capture.
-            process.arguments = displayArgs + [tmpURL.path] // full target display
-
-            process.terminationHandler = { _ in
-                DispatchQueue.main.async {
-                    defer { try? FileManager.default.removeItem(at: tmpURL) }
-                    guard let full = NSImage(contentsOf: tmpURL),
-                          let cg = full.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                        completion(.failed(nil)); return
-                    }
-                    // Convert region (screen points, bottom-left origin) → image pixels (top-left).
-                    var px = CGRect(x: rect.minX * scale,
-                                    y: (screenHeight - rect.maxY) * scale,
-                                    width: rect.width * scale,
-                                    height: rect.height * scale).integral
-                    px = px.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-                    guard px.width >= 1, px.height >= 1, let cropped = cg.cropping(to: px) else {
-                        completion(.failed(nil)); return
-                    }
-                    let size = NSSize(width: px.width / scale, height: px.height / scale)
-                    completion(.image(NSImage(cgImage: cropped, size: size)))
-                }
-            }
-
-            do { try process.run() } catch {
-                NSLog("Kritz: screencapture failed: \(error)")
+        Task { @MainActor in
+            do {
+                let cg = try await Self.screenshot(displayID: displayID, sourceRect: sourceRect,
+                                                   scale: scale)
+                Self.playShutterSound()
+                let size = NSSize(width: CGFloat(cg.width) / scale, height: CGFloat(cg.height) / scale)
+                completion(.image(NSImage(cgImage: cg, size: size)))
+            } catch {
+                NSLog("Kritz: screen capture failed: \(error)")
                 completion(.failed(error.localizedDescription))
             }
         }
+    }
+
+    /// Grabs `sourceRect` of one display in-process via ScreenCaptureKit. Kritz's own windows
+    /// (the fading selection overlay, the editor) are excluded from the shot, so no settle
+    /// delay is needed. Unlike shelling out to `screencapture`, nothing is written to disk —
+    /// `screencapture` queries Spotlight for the file it writes, which stalls the capture for
+    /// ~50 s whenever `mds` is wedged.
+    private static func screenshot(displayID: CGDirectDisplayID, sourceRect: CGRect,
+                                   scale: CGFloat) async throws -> CGImage {
+        let content = try await SCShareableContent.excludingDesktopWindows(
+            false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw CaptureError.displayNotFound
+        }
+        let ownApps = content.applications.filter {
+            $0.processID == ProcessInfo.processInfo.processIdentifier
+        }
+        let filter = SCContentFilter(display: display, excludingApplications: ownApps,
+                                     exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        config.sourceRect = sourceRect
+        config.width = Int((sourceRect.width * scale).rounded())
+        config.height = Int((sourceRect.height * scale).rounded())
+        config.scalesToFit = false
+        config.showsCursor = false
+        config.captureResolution = .best
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+    }
+
+    /// The same shutter sound `screencapture` plays.
+    private static let shutterSound = NSSound(
+        contentsOfFile: "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif",
+        byReference: true)
+
+    private static func playShutterSound() {
+        shutterSound?.stop()
+        shutterSound?.play()
+    }
+
+    private enum CaptureError: LocalizedError {
+        case displayNotFound
+        var errorDescription: String? { "Display not found" }
     }
 }

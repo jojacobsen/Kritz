@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Kritz paste check</title>
+  <style>
+    :root { color-scheme: light dark; font: 1rem/1.5 system-ui, sans-serif; }
+    main { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+    #target { max-width: 25rem; padding: 1rem; border: 3px solid #173849; background: white; color: #173849; }
+    #target div { display: flex; justify-content: space-between; padding: 1rem; font-size: 2rem; }
+    button, textarea { font: inherit; }
+    textarea, img { display: block; box-sizing: border-box; max-width: 100%; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Kritz paste check</h1>
+  <p><strong>Copy Image replaces your clipboard.</strong> Use a display without private content. This page stays offline; it only reads an image when armed and you paste here.</p>
+  <div id="target">
+    <strong>Capture this box. In Kritz, draw an arrow from A to B.</strong>
+    <div><b>A</b><b>B</b></div>
+  </div>
+  <p>Leave Kritz Settings open. Arm the check, use your capture shortcut, mark the box and choose Copy Image. Immediately press <kbd>⌘V</kbd> without clicking back or switching apps.</p>
+  <button type="button" id="arm">Arm paste check</button>
+  <button type="button" id="clear">Clear</button>
+  <textarea id="receiver" aria-label="Paste receiver" placeholder="Arming focuses this paste receiver" rows="1" cols="42" disabled></textarea>
+  <h2>Run log</h2>
+  <ol id="log" aria-live="polite"></ol>
+  <div id="preview"></div>
+  <p>The log records what this page sees. It cannot detect ⌘Tab or clicks outside the page. A paste counts as a focus check only if you didn't switch or click back.</p>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  const arm = byId('arm'), receiver = byId('receiver'), preview = byId('preview');
+  let armed = false, blurred = false, clickedBack = false, previewURL, started;
+
+  function log(message) {
+    const line = document.createElement('li');
+    line.textContent = `${((performance.now() - started) / 1000).toFixed(1)} s: ${message}`;
+    byId('log').append(line);
+  }
+  function clearRun() {
+    armed = blurred = clickedBack = false;
+    arm.disabled = false;
+    receiver.disabled = true;
+    receiver.value = '';
+    byId('log').replaceChildren();
+    preview.replaceChildren();
+    if (previewURL) URL.revokeObjectURL(previewURL);
+    previewURL = null;
+  }
+  byId('clear').addEventListener('click', clearRun);
+  arm.addEventListener('click', () => {
+    clearRun();
+    started = performance.now();
+    armed = true;
+    arm.disabled = true;
+    receiver.disabled = false;
+    receiver.focus();
+    log('Armed. Start the capture with your shortcut.');
+  });
+  window.addEventListener('blur', () => { if (armed) { blurred = true; log('Window lost focus.'); } });
+  window.addEventListener('focus', () => { if (armed) log('Window gained focus.'); });
+  function recordClick() {
+    if (armed && blurred && !clickedBack) { clickedBack = true; log('Click or tap in this page after focus loss.'); }
+  }
+  window.addEventListener('pointerdown', recordClick, true);
+  window.addEventListener('click', event => { if (event.detail > 0) recordClick(); }, true);
+  document.addEventListener('paste', event => {
+    if (!armed || !event.isTrusted) return;
+    event.preventDefault();
+    armed = false;
+    arm.disabled = false;
+    receiver.disabled = true;
+    const data = event.clipboardData;
+    const file = Array.from(data?.files ?? []).find(f => f.type.startsWith('image/')) ??
+      Array.from(data?.items ?? []).find(item => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile();
+    log(`Paste received. Focus loss observed: ${blurred ? 'yes' : 'no'}. Page click after loss: ${clickedBack ? 'yes' : 'none observed'}.`);
+    if (!file) { log('No image supplied by the browser.'); return; }
+    log(`Image type supplied by the browser: ${file.type}. Compare the pasted image with the target above.`);
+    const image = document.createElement('img');
+    image.alt = 'Pasted capture: check that your arrow is visible';
+    image.addEventListener('error', () => log('This browser could not display that image.'), { once: true });
+    previewURL = URL.createObjectURL(file);
+    image.src = previewURL;
+    preview.replaceChildren(image);
+  });
+</script>
+</body>
+</html>

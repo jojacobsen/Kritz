@@ -70,3 +70,12 @@
 "Click to record shortcut" = "Kısayolu kaydetmek için tıklayın";
 "Type shortcut…" = "Kısayola basın…";
 "Clear" = "Temizle";
+
+"Run Kritz in the menu bar" = "Kritz’i menü çubuğunda çalıştır";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritz menü çubuğunda kalır. Dock simgesi yalnızca düzenleyici görünürken gösterilir.";
+"Request Screen Recording…" = "Ekran kaydı izni iste…";
+"Show Editor shortcut:" = "Düzenleyiciyi gösterme kestirmesi:";
+"Show Editor" = "Düzenleyiciyi Göster";
+"New Capture" = "Yeni Ekran Görüntüsü";
+"Shortcut unavailable. Choose a different key combination." = "Bu kestirme kullanılamıyor. Başka bir tuş birleşimi seçin.";
+"Could not change menu-bar mode." = "Menü çubuğu modu değiştirilemedi.";

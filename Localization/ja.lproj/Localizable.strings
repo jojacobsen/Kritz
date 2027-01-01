@@ -70,3 +70,12 @@
 "Click to record shortcut" = "クリックしてショートカットを登録";
 "Type shortcut…" = "ショートカットを押してください…";
 "Clear" = "消去";
+
+"Run Kritz in the menu bar" = "Kritzをメニューバーで使用";
+"Kritz stays in the menu bar. The Dock icon appears only while the editor is visible." = "Kritzはメニューバーに常駐します。Dockのアイコンはエディタの表示中だけ現れます。";
+"Request Screen Recording…" = "画面収録の許可をリクエスト…";
+"Show Editor shortcut:" = "エディタ表示のショートカット：";
+"Show Editor" = "エディタを表示";
+"New Capture" = "新規スクリーンショット";
+"Shortcut unavailable. Choose a different key combination." = "このショートカットは使用できません。別のキーの組み合わせを選んでください。";
+"Could not change menu-bar mode." = "メニューバーモードを変更できませんでした。";
